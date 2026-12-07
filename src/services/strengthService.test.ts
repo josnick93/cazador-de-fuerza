@@ -10,8 +10,10 @@ import {
   getStagnationAlert,
   getTodayWorkout,
   getUserProfile,
+  getWorkoutLogs,
   regenerateMesocycle,
 } from "./strengthService";
+import { STORAGE_KEYS } from "./storage";
 
 function finishToday(sets = [{ kg: 90, reps: 6, rir: 2 }]) {
   const workout = getTodayWorkout();
@@ -27,6 +29,31 @@ function finishToday(sets = [{ kg: 90, reps: 6, rir: 2 }]) {
 describe("strengthService (persistencia local)", () => {
   beforeEach(() => {
     window.localStorage.clear();
+  });
+
+  it("pasa los registros antiguos de mancuernas a peso por mancuerna, una sola vez", () => {
+    const old = {
+      id: "old",
+      sessionId: "s",
+      mesocycleId: "m",
+      title: "",
+      completedAt: "2026-12-06T10:00:00Z",
+      durationSeconds: 0,
+      xpEarned: 0,
+      exercises: [
+        {
+          exerciseId: "ex-press-hombro-mancuernas",
+          plannedExerciseId: "ex-press-hombro-mancuernas",
+          sets: [{ kg: 40, reps: 5, rir: 2, e1rm: 49.3, isPr: true }],
+        },
+      ],
+    };
+    window.localStorage.setItem(STORAGE_KEYS.workouts, JSON.stringify([old]));
+    expect(getWorkoutLogs()[0]!.exercises[0]!.sets[0]!.kg).toBe(20);
+    expect(getBestE1rm("ex-press-hombro-mancuernas")).toBe(24.7);
+    // Guardado ya migrado: no se vuelve a dividir.
+    expect(getWorkoutLogs()[0]!.exercises[0]!.sets[0]!.kg).toBe(20);
+    expect(window.localStorage.getItem(STORAGE_KEYS.workouts)).toContain('"loadFormat":2');
   });
 
   it("un perfil nuevo no ha hecho el onboarding", () => {
@@ -119,6 +146,7 @@ describe("strengthService (persistencia local)", () => {
       expect(summary.progressions).toEqual([
         {
           exerciseName: "Press Banca con Barra",
+          exerciseId: "ex-banca-barra",
           decision: "increase-load",
           nextKg: 80,
           nextTargetReps: 5,

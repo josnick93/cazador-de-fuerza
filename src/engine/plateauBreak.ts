@@ -7,6 +7,7 @@
  * patrón de movimiento → descarga…
  */
 import { targetLoad, type GeneratorInput } from "./generator";
+import { loadStep } from "./loads";
 import { detectPlateau } from "./plateau";
 import { parseRepRange, type Prescription } from "./progression";
 import { findAlternatives, substitutePlannedExercise } from "./substitution";
@@ -161,7 +162,7 @@ const kgText = (n: number) => `${n.toString().replace(".", ",")} kg`;
 function deload(p: PlateauBreakInput): PlateauBreakResult | null {
   // Con peso corporal la carga es el cuerpo + lastre: no se puede bajar como una barra.
   if (p.exercise.strength.base === "pesoCorporal" || p.workKg <= 0) return null;
-  const step = p.workKg < 40 ? 1 : 2.5;
+  const step = loadStep(p.exercise, p.workKg);
   let nextKg = Math.round((p.workKg * (1 - BREAK_DELOAD_FRACTION)) / step) * step;
   if (nextKg >= p.workKg) nextKg = p.workKg - step;
   if (nextKg <= 0) return null;
@@ -176,7 +177,7 @@ function deload(p: PlateauBreakInput): PlateauBreakResult | null {
       exactDone = true;
       return { ...pe, ...withNote, targetKg: nextKg, targetReps: nextTargetReps };
     }
-    const s = pe.targetKg < 40 ? 1 : 2.5;
+    const s = loadStep(p.exercise, pe.targetKg);
     const kg = Math.max(s, Math.round((pe.targetKg * (1 - BREAK_DELOAD_FRACTION)) / s) * s);
     return { ...pe, ...withNote, targetKg: kg };
   });
@@ -207,7 +208,7 @@ function changeRange(p: PlateauBreakInput): PlateauBreakResult | null {
         ...pe,
         repRange: range,
         targetReps: min,
-        targetKg: targetLoad(p.e1rm, range, pe.targetRir),
+        targetKg: targetLoad(p.e1rm, range, pe.targetRir, p.exercise),
         ...(first ? { note: `Rompe el estancamiento: ahora ${range} reps.` } : {}),
       };
     },

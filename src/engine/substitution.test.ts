@@ -78,10 +78,11 @@ describe("substitutePlannedExercise", () => {
       input,
       { "ex-banca-mancuernas": 60 },
     );
-    expect(r.targetKg).toBe(47.5); // 80 × 60 / 100 = 48 → 47,5
+    // Por mancuerna: 80 × 60 / 100 = 48 (ya es par).
+    expect(r.targetKg).toBe(48);
   });
 
-  it("usa pasos de 1 kg en ejercicios ligeros y nunca deja 0", () => {
+  it("con mancuernas: peso de cada una, de 2 en 2 y nunca 0", () => {
     const lateral = { ...planned, exerciseId: "ex-elevaciones-laterales", targetKg: 10 };
     const r = substitutePlannedExercise(
       lateral,
@@ -89,6 +90,14 @@ describe("substitutePlannedExercise", () => {
       ex("ex-elevaciones-mancuernas"),
       input,
     );
-    expect(r.targetKg).toBe(10);
+    // Polea 10 kg (e1RM 15) → mancuerna e1RM 8: 10 × 8 / 15 = 5,3 → 4 kg cada una.
+    expect(r.targetKg).toBe(4);
+    const tiny = substitutePlannedExercise(
+      { ...lateral, targetKg: 1 },
+      ex("ex-elevaciones-laterales"),
+      ex("ex-elevaciones-mancuernas"),
+      input,
+    );
+    expect(tiny.targetKg).toBe(2);
   });
 });

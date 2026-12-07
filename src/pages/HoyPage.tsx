@@ -1,7 +1,7 @@
 import { ChevronRight, Clock, Flame, Play, Swords } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { WeeklyGoalCard } from "@/components/WeeklyGoalCard";
-import { formatWeight, getExerciseById, getTodayWorkout } from "@/services/strengthService";
+import { formatLoad, getExerciseById, getTodayWorkout } from "@/services/strengthService";
 import { getWorkoutDraft } from "@/services/workoutDraftService";
 
 export function HoyPage() {
@@ -85,7 +85,8 @@ export function HoyPage() {
                     {planned.targetReps
                       ? `${planned.targetReps} (${planned.repRange})`
                       : planned.repRange}{" "}
-                    @ RIR {planned.targetRir} · {formatWeight(planned.targetKg, profile.unit)}
+                    @ RIR {planned.targetRir} ·{" "}
+                    {formatLoad(planned.targetKg, profile.unit, exercise)}
                   </p>
                   <p
                     className={`mt-0.5 text-xs ${

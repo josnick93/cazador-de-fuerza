@@ -23,11 +23,12 @@ describe("calentamiento", () => {
     expect(warmupSets(ex("ex-press-militar"), 15)).toEqual([]);
   });
 
-  it("mancuernas o máquina: dos aproximaciones sin barra", () => {
-    expect(warmupSets(ex("ex-banca-mancuernas"), 30)).toEqual([
-      { kg: 15, reps: 10 },
-      { kg: 22.5, reps: 5 },
+  it("mancuernas: dos aproximaciones con mancuernas que existen (pares)", () => {
+    expect(warmupSets(ex("ex-banca-mancuernas"), 26)).toEqual([
+      { kg: 14, reps: 10 },
+      { kg: 20, reps: 5 },
     ]);
+    expect(warmupSets(ex("ex-banca-mancuernas"), 10)).toEqual([]);
   });
 
   it("aislamiento y peso corporal no calientan", () => {

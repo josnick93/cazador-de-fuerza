@@ -90,7 +90,12 @@ function applyToSession(
           sets: clampSets(change.series),
           repRange,
           targetRir: rir,
-          targetKg: targetLoad(estimateE1rm(target, ctx.input, ctx.knownE1rm), repRange, rir),
+          targetKg: targetLoad(
+            estimateE1rm(target, ctx.input, ctx.knownE1rm),
+            repRange,
+            rir,
+            target,
+          ),
           lastSessionText: "Añadido por el coach",
         },
       ];

@@ -91,8 +91,9 @@ export function RirHelpSheet({ targetRir, onClose }: { targetRir: number; onClos
               <li>Si no, mantiene el peso y te pide una rep más.</li>
               <li>
                 Los saltos dependen del ejercicio: sentadilla, peso muerto y prensa suben 5 kg a
-                partir de 100 kg; el resto, 2,5 kg. Si 2,5 kg es mucho para ese peso (militar
-                ligero, laterales…), te pedirá 2 reps más del rango antes de subir.
+                partir de 100 kg; el resto, 2,5 kg. Con mancuernas el peso es el de cada una y se
+                pasa a la siguiente del mueble (+2 kg, siempre pares). Si el salto es mucho para ese
+                peso (militar ligero, laterales…), te pedirá 2 reps más del rango antes de subir.
               </li>
               <li>
                 Si un ejercicio lleva 3 sesiones sin mejorar, la app lo cambia sola: primero baja un

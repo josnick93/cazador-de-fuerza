@@ -4,6 +4,7 @@
  * los siguientes ejercicios de ese músculo ya llegan calientes.
  */
 import type { Exercise } from "@/types";
+import { isDumbbell, roundDumbbell } from "./loads";
 import { barKgFor, OLYMPIC_BAR_KG } from "./plates";
 
 export interface WarmupSet {
@@ -23,8 +24,9 @@ const OTHER_STEPS = [
   { pct: 0.75, reps: 5 },
 ];
 
-/** Por debajo de esta carga de trabajo no merece la pena aproximar. */
+/** Por debajo de esta carga de trabajo no merece la pena aproximar (con mancuernas, la de una). */
 const MIN_WORK_KG = 20;
+const MIN_DUMBBELL_KG = 12;
 
 const round = (kg: number) => Math.round(kg / 2.5) * 2.5;
 
@@ -33,12 +35,13 @@ export function needsWarmup(exercise: Exercise): boolean {
 }
 
 export function warmupSets(exercise: Exercise, workKg: number): WarmupSet[] {
-  if (!needsWarmup(exercise) || workKg < MIN_WORK_KG) return [];
+  const dumbbell = isDumbbell(exercise);
+  if (!needsWarmup(exercise) || workKg < (dumbbell ? MIN_DUMBBELL_KG : MIN_WORK_KG)) return [];
   // Con barra olímpica se empieza con la barra vacía.
   const barbell = barKgFor(exercise.id) === OLYMPIC_BAR_KG;
   const sets: WarmupSet[] = barbell && workKg > BAR_KG ? [{ kg: BAR_KG, reps: 10 }] : [];
   for (const step of barbell ? BARBELL_STEPS : OTHER_STEPS) {
-    const kg = round(workKg * step.pct);
+    const kg = dumbbell ? roundDumbbell(workKg * step.pct) : round(workKg * step.pct);
     const prev = sets[sets.length - 1]?.kg ?? 0;
     // Cada serie más pesada que la anterior y más ligera que la de trabajo.
     if (kg > prev && kg < workKg && (!barbell || kg > BAR_KG)) sets.push({ kg, reps: step.reps });

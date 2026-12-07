@@ -1,4 +1,5 @@
 import { roundDownToStep } from "@/engine/e1rm";
+import { loadStep } from "@/engine/loads";
 import { estimateE1rm, isExerciseAvailable, type GeneratorInput } from "@/engine/generator";
 import type { Equipment, Exercise, PlannedExercise } from "@/types";
 
@@ -35,7 +36,7 @@ export function substitutePlannedExercise(
   const fromE1rm = estimateE1rm(from, input, knownE1rm);
   const toE1rm = estimateE1rm(to, input, knownE1rm);
   const scaled = fromE1rm > 0 ? (planned.targetKg * toE1rm) / fromE1rm : 0;
-  const step = toE1rm < 40 ? 1 : 2.5;
+  const step = loadStep(to, toE1rm);
   return {
     ...planned,
     exerciseId: to.id,

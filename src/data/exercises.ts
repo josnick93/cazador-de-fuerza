@@ -11,6 +11,7 @@ export const MAIN_LIFTS: { id: LiftId; label: string; shortLabel: string }[] = [
 /**
  * Catálogo de ejercicios. Dentro de cada patrón, el orden es la prioridad del generador:
  * primero barra/máquina, luego mancuernas, luego casa.
+ * En los de mancuernas (`dumbbells`) el ratio y los kg son los de UNA mancuerna.
  */
 export const EXERCISE_CATALOG: Exercise[] = [
   // Sentadilla
@@ -44,6 +45,7 @@ export const EXERCISE_CATALOG: Exercise[] = [
     compound: true,
     strength: { base: "sentadilla", ratio: 0.45 },
     defaultRestSec: 120,
+    dumbbells: 1,
   },
   {
     id: "ex-sentadilla-bulgara",
@@ -84,8 +86,9 @@ export const EXERCISE_CATALOG: Exercise[] = [
     equipment: "mancuernas",
     pattern: "bisagra",
     compound: true,
-    strength: { base: "pesoMuerto", ratio: 0.5 },
+    strength: { base: "pesoMuerto", ratio: 0.25 },
     defaultRestSec: 120,
+    dumbbells: 2,
   },
   {
     id: "ex-puente-gluteo",
@@ -126,8 +129,9 @@ export const EXERCISE_CATALOG: Exercise[] = [
     equipment: "mancuernas",
     pattern: "empuje-horizontal",
     compound: true,
-    strength: { base: "banca", ratio: 0.8 },
+    strength: { base: "banca", ratio: 0.4 },
     defaultRestSec: 120,
+    dumbbells: 2,
   },
   {
     id: "ex-flexiones-lastradas",
@@ -158,8 +162,9 @@ export const EXERCISE_CATALOG: Exercise[] = [
     equipment: "mancuernas",
     pattern: "empuje-vertical",
     compound: true,
-    strength: { base: "banca", ratio: 0.55 },
+    strength: { base: "banca", ratio: 0.28 },
     defaultRestSec: 120,
+    dumbbells: 2,
   },
   {
     id: "ex-flexiones-pike",
@@ -191,6 +196,7 @@ export const EXERCISE_CATALOG: Exercise[] = [
     compound: true,
     strength: { base: "banca", ratio: 0.45 },
     defaultRestSec: 90,
+    dumbbells: 1,
   },
   {
     id: "ex-remo-invertido",
@@ -252,8 +258,9 @@ export const EXERCISE_CATALOG: Exercise[] = [
     equipment: "mancuernas",
     pattern: "pierna-accesorio",
     compound: false,
-    strength: { base: "sentadilla", ratio: 0.5 },
+    strength: { base: "sentadilla", ratio: 0.25 },
     defaultRestSec: 90,
+    dumbbells: 2,
   },
   {
     id: "ex-sentadilla-pistol",
@@ -283,8 +290,9 @@ export const EXERCISE_CATALOG: Exercise[] = [
     equipment: "mancuernas",
     pattern: "hombro-accesorio",
     compound: false,
-    strength: { base: "banca", ratio: 0.15 },
+    strength: { base: "banca", ratio: 0.08 },
     defaultRestSec: 60,
+    dumbbells: 2,
   },
   {
     id: "ex-face-pull-invertido",
@@ -326,6 +334,7 @@ export const EXERCISE_CATALOG: Exercise[] = [
     compound: false,
     strength: { base: "banca", ratio: 0.25 },
     defaultRestSec: 60,
+    dumbbells: 1,
   },
   // Bíceps
   {
@@ -345,8 +354,9 @@ export const EXERCISE_CATALOG: Exercise[] = [
     equipment: "mancuernas",
     pattern: "biceps",
     compound: false,
-    strength: { base: "banca", ratio: 0.35 },
+    strength: { base: "banca", ratio: 0.18 },
     defaultRestSec: 60,
+    dumbbells: 2,
   },
   {
     id: "ex-dominadas-supinas",

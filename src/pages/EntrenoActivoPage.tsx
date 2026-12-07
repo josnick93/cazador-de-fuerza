@@ -26,8 +26,10 @@ import { RirHelpSheet } from "@/components/RirHelpSheet";
 import { RIR_HINTS } from "@/lib/rir";
 import {
   calculateE1rm,
+  formatLoad,
   formatWeight,
   getBestE1rm,
+  getLoadInput,
   getExerciseById,
   getAlternatives,
   completeWorkout,
@@ -182,6 +184,7 @@ export function EntrenoActivoPage() {
   const originalPlanned = workout.exercises[currentIdx];
   const currentPlanned = plannedList[currentIdx];
   const currentExercise = currentPlanned ? getExerciseById(currentPlanned.exerciseId) : undefined;
+  const loadInput = getLoadInput(currentPlanned?.exerciseId ?? "", profile.unit);
   const currentSets = setsByExercise[currentIdx] ?? [];
   const currentWarmups = warmups[currentIdx] ?? [];
   const currentWarmupDone = warmupDone[currentIdx] ?? [];
@@ -392,7 +395,12 @@ export function EntrenoActivoPage() {
                         {p.exerciseName}
                       </span>
                       <span className={`shrink-0 font-semibold ${meta.color}`}>
-                        {formatWeight(p.nextKg, profile.unit)} × {p.nextTargetReps}
+                        {formatLoad(
+                          p.nextKg,
+                          profile.unit,
+                          p.exerciseId ? getExerciseById(p.exerciseId) : undefined,
+                        )}{" "}
+                        × {p.nextTargetReps}
                       </span>
                     </li>
                   );
@@ -565,7 +573,7 @@ export function EntrenoActivoPage() {
                         {done ? <Check className="h-4 w-4" /> : i + 1}
                       </span>
                       <span className="tabular-nums-display flex-1 text-base">
-                        {formatWeight(w.kg, profile.unit)} × {w.reps}
+                        {formatLoad(w.kg, profile.unit, currentExercise)} × {w.reps}
                       </span>
                       {(() => {
                         const load =
@@ -606,13 +614,18 @@ export function EntrenoActivoPage() {
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-xl border border-border bg-surface p-2">
                   <p className="mb-1 text-center text-[11px] font-semibold uppercase text-muted-foreground">
-                    Peso ({profile.unit})
+                    {loadInput.label === profile.unit ? `Peso (${profile.unit})` : loadInput.label}
                   </p>
                   <div className="flex items-center justify-between gap-1">
                     <button
                       type="button"
-                      aria-label="Restar 2,5 kg"
-                      onClick={() => updateSet(idx, (r) => ({ ...r, kg: Math.max(0, r.kg - 2.5) }))}
+                      aria-label={`Restar ${loadInput.stepText}`}
+                      onClick={() =>
+                        updateSet(idx, (r) => ({
+                          ...r,
+                          kg: Math.max(0, Math.round((r.kg - loadInput.stepKg) * 100) / 100),
+                        }))
+                      }
                       className="grid h-12 w-11 shrink-0 place-items-center rounded-lg bg-card text-foreground active:scale-95"
                     >
                       <Minus className="h-4 w-4" />
@@ -622,8 +635,13 @@ export function EntrenoActivoPage() {
                     </span>
                     <button
                       type="button"
-                      aria-label="Sumar 2,5 kg"
-                      onClick={() => updateSet(idx, (r) => ({ ...r, kg: r.kg + 2.5 }))}
+                      aria-label={`Sumar ${loadInput.stepText}`}
+                      onClick={() =>
+                        updateSet(idx, (r) => ({
+                          ...r,
+                          kg: Math.round((r.kg + loadInput.stepKg) * 100) / 100,
+                        }))
+                      }
                       className="grid h-12 w-11 shrink-0 place-items-center rounded-lg bg-card text-foreground active:scale-95"
                     >
                       <Plus className="h-4 w-4" />
@@ -821,7 +839,7 @@ export function EntrenoActivoPage() {
                             <ExerciseThumb exerciseId={alt.id} className="h-10 w-12" />
                             <span className="min-w-0 flex-1">{alt.name}</span>
                             <span className="shrink-0 text-xs text-muted-foreground">
-                              {formatWeight(projectedKg(alt.id), profile.unit)}
+                              {formatLoad(projectedKg(alt.id), profile.unit, alt)}
                             </span>
                             {selected && <Check className="h-4 w-4 shrink-0" />}
                           </button>

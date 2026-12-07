@@ -52,6 +52,9 @@ Futuro: Cloudflare Workers + D1 + login con Google (lo mismo que MacroQuest, `..
       (reps ≥ máx y RIR ≥ objetivo → +2,5 kg y reps mínimas; RIR ≤ objetivo-2 → -2,5 kg; si no +1 rep). Tests.
       Micro-cargas (`incrementFor`/`extraTopRepsFor`): pierna con carga externa +5 kg desde 100 kg, resto +2,5 kg;
       si el salto supera el 6 % de la carga, hay que llegar a máx+2 reps antes de subir.
+      Mancuernas (`Exercise.dumbbells`, `engine/loads.ts`): kg y e1RM por mancuerna, pasos de 2 kg (pares) en
+      progresión, generador, sustitución, calentamiento y cambios anti-estancamiento. Datos antiguos (sin
+      `loadFormat`) con dos mancuernas guardaban la suma: se dividen entre dos al leerlos y se vuelven a subir.
 - [x] `src/engine/plateau.ts`: estancamiento si el mejor e1RM de las 3 últimas semanas no supera +1% el máximo previo. Tests.
       Romper estancamientos (`engine/plateauBreak.ts`, al cerrar sesión): por ejercicio, si las 3 últimas sesiones
       (sin descargas, desde el último cambio) no superan +1 % el mejor e1RM previo y no tocaba subir, se alterna

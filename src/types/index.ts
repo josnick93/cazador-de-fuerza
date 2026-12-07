@@ -56,6 +56,11 @@ export interface Exercise {
   /** e1RM estimado = base × ratio. Con pesoCorporal la carga incluye el cuerpo. */
   strength: { base: StrengthBase; ratio: number };
   defaultRestSec: number;
+  /**
+   * Ejercicio con mancuernas: los kg son los de UNA mancuerna (la que coges del mueble, de 2 en 2 kg) y el e1RM
+   * también. 2 si se usan dos a la vez (press, curl…), 1 si es una sola (goblet, remo a una mano…).
+   */
+  dumbbells?: 1 | 2;
 }
 
 /** Ficha de técnica de un ejercicio (biblioteca). */
@@ -159,6 +164,7 @@ export interface CoachMessage {
 
 export interface ProgressionNote {
   exerciseName: string;
+  exerciseId?: string;
   decision: "increase-load" | "decrease-load" | "add-rep" | "hold";
   nextKg: number;
   nextTargetReps: number;
@@ -211,6 +217,8 @@ export interface Mesocycle {
   template: TemplateId;
   templateName: string;
   weeks: GeneratedWeek[];
+  /** Formato de las cargas (ver `LOAD_FORMAT` en engine/loads.ts). Sin él: mancuernas como suma de las dos. */
+  loadFormat?: number;
 }
 
 export interface LoggedSet {
@@ -241,4 +249,6 @@ export interface WorkoutLog {
   xpEarned: number;
   /** Sesión de la semana de descarga (no cuenta para detectar estancamientos). */
   deload?: boolean;
+  /** Formato de las cargas (ver `LOAD_FORMAT` en engine/loads.ts). Sin él: mancuernas como suma de las dos. */
+  loadFormat?: number;
 }

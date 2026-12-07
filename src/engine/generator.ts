@@ -1,4 +1,5 @@
 import { weightForReps } from "@/engine/e1rm";
+import { LOAD_FORMAT, loadStep } from "@/engine/loads";
 import { parseRepRange } from "@/engine/progression";
 import { uniqueId } from "@/lib/id";
 import type {
@@ -332,10 +333,18 @@ export function estimateE1rm(
   );
 }
 
-/** Carga para la rep mínima del rango con el RIR objetivo (pasos de 1 kg en ejercicios ligeros). */
-export function targetLoad(e1rm: number, repRange: string, rir: number): number {
+/**
+ * Carga para la rep mínima del rango con el RIR objetivo (pasos de 1 kg en ejercicios ligeros y mancuernas de
+ * 2 en 2 si se indica el ejercicio).
+ */
+export function targetLoad(
+  e1rm: number,
+  repRange: string,
+  rir: number,
+  exercise?: Exercise,
+): number {
   const { min } = parseRepRange(repRange);
-  const step = e1rm < 40 ? 1 : 2.5;
+  const step = loadStep(exercise, e1rm);
   return Math.max(step, weightForReps(e1rm, min, rir, step));
 }
 
@@ -419,7 +428,12 @@ export function generateMesocycle(
             sets: deload ? Math.max(1, Math.round(baseSets * 0.6)) : baseSets,
             repRange,
             targetRir: rir,
-            targetKg: targetLoad(deload ? e1rm * DELOAD_E1RM_FACTOR : e1rm, repRange, rir),
+            targetKg: targetLoad(
+              deload ? e1rm * DELOAD_E1RM_FACTOR : e1rm,
+              repRange,
+              rir,
+              exercise,
+            ),
             lastSessionText:
               exercise.strength.base === "pesoCorporal"
                 ? "Carga total (cuerpo + lastre) estimada"
@@ -474,5 +488,6 @@ export function generateMesocycle(
     template,
     templateName: TEMPLATE_NAMES[template],
     weeks,
+    loadFormat: LOAD_FORMAT,
   };
 }

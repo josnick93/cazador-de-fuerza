@@ -1,3 +1,4 @@
+import { DUMBBELL_STEP_KG, isDumbbell, roundDumbbell } from "@/engine/loads";
 import type { Exercise, Mesocycle } from "@/types";
 
 export interface RepRange {
@@ -37,9 +38,10 @@ export const LIGHT_EXTRA_REPS = 2;
 /**
  * Salto de carga del ejercicio (micro-cargas): sentadilla, peso muerto, prensa y demás compuestos de pierna con
  * carga externa suben 5 kg desde 100 kg; el resto, 2,5 kg (lo mínimo con discos de 1,25 kg por lado o el siguiente
- * paso de la máquina o mancuerna).
+ * paso de la máquina); las mancuernas, a la siguiente del mueble (+2 kg).
  */
 export function incrementFor(exercise: Exercise | undefined, workKg: number): number {
+  if (isDumbbell(exercise)) return DUMBBELL_STEP_KG;
   // Pierna con carga externa (sentadillas, pesos muertos, prensa…); los de peso corporal + lastre no.
   const heavyLower =
     exercise !== undefined &&
@@ -65,6 +67,24 @@ export function parseRepRange(range: string): RepRange {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Lleva la carga siguiente a una que exista: con mancuernas, a la par más cercana en la dirección de la decisión
+ * (si apuntaste 17 kg y toca subir, 18; si toca bajar, 16). Con barra y máquinas no cambia.
+ */
+export function snapProgression(
+  result: ProgressionResult,
+  exercise: Exercise | undefined,
+): ProgressionResult {
+  if (!isDumbbell(exercise)) return result;
+  const mode =
+    result.decision === "increase-load"
+      ? "up"
+      : result.decision === "decrease-load"
+        ? "down"
+        : "nearest";
+  return { ...result, nextKg: roundDumbbell(result.nextKg, mode) };
+}
 
 /**
  * Doble progresión con RIR. Se evalúan las series hechas con el peso de trabajo
@@ -146,6 +166,8 @@ export function applyProgressionToMesocycle(
   exerciseId: string,
   prescription: Prescription,
   result: ProgressionResult,
+  /** Ajuste de las cargas desplazadas a una que exista (p. ej. mancuernas pares). */
+  roundKg: (kg: number) => number = round2,
 ): Mesocycle {
   const delta = round2(result.nextKg - prescription.kg);
   let started = false;
@@ -171,7 +193,7 @@ export function applyProgressionToMesocycle(
           if (delta === 0) return pe;
           return {
             ...pe,
-            targetKg: round2(Math.max(DEFAULT_INCREMENT_KG / 2, pe.targetKg + delta)),
+            targetKg: roundKg(Math.max(DEFAULT_INCREMENT_KG / 2, pe.targetKg + delta)),
           };
         }),
       };

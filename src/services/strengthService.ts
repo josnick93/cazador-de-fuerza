@@ -9,8 +9,17 @@ import {
   extraTopRepsFor,
   incrementFor,
   applyProgressionToMesocycle,
+  snapProgression,
   type PerformedSet,
 } from "@/engine/progression";
+import {
+  LOAD_FORMAT,
+  isDumbbell,
+  loadUnit,
+  migrateLogLoads,
+  migrateMesocycleLoads,
+  roundDumbbell,
+} from "@/engine/loads";
 import {
   applyPlateauBreak,
   blockBestE1rm,
@@ -71,6 +80,28 @@ export function formatWeight(kg: number, unit: WeightUnit): string {
   const value = unit === "lb" ? Math.round(kg * 2.20462 * 2) / 2 : Math.round(kg * 10) / 10;
   return `${value.toString().replace(".", ",")} ${unit}`;
 }
+
+/** Como formatWeight, pero con mancuernas indica que es el peso de cada una («20 kg/mancuerna»). */
+export function formatLoad(kg: number, unit: WeightUnit, exercise: Exercise | undefined): string {
+  return isDumbbell(exercise) ? `${formatWeight(kg, unit)}/mancuerna` : formatWeight(kg, unit);
+}
+
+/** Unidad del selector de peso del ejercicio y su paso (mancuernas de 2 en 2). */
+export function getLoadInput(exerciseId: string, unit: WeightUnit) {
+  const exercise = getExerciseById(exerciseId);
+  const stepKg = isDumbbell(exercise) ? 2 : 2.5;
+  return {
+    label: loadUnit(exercise, unit),
+    stepKg,
+    stepText: `${String(stepKg).replace(".", ",")} kg`,
+  };
+}
+
+/**
+ * Los datos migrados al formato de cargas actual se marcan pendientes de subir con la marca de tiempo que ya
+ * tenían (+1 ms): así no pisan una versión más nueva que haya en la nube (si la hay, gana y se migra al bajarla).
+ */
+const MIGRATION_STAMP = new Date(Date.parse(EPOCH) + 1).toISOString();
 
 // ── Perfil ──────────────────────────────────────────────────────────────────
 
@@ -192,7 +223,15 @@ export function substituteExercise(
 // ── Entrenos registrados ────────────────────────────────────────────────────
 
 export function getWorkoutLogs(): WorkoutLog[] {
-  return readJson<WorkoutLog[]>(STORAGE_KEYS.workouts, []);
+  const logs = readJson<WorkoutLog[]>(STORAGE_KEYS.workouts, []);
+  if (logs.every((l) => l.loadFormat === LOAD_FORMAT)) return logs;
+  // Registros antiguos (mancuernas como suma de las dos): se pasan al formato actual una sola vez.
+  const migrated = logs.map((l) => migrateLogLoads(l, getExerciseById));
+  writeJson(STORAGE_KEYS.workouts, migrated);
+  migrated.forEach((l, i) => {
+    if (l !== logs[i]) markDirty("workouts", l.id, MIGRATION_STAMP);
+  });
+  return migrated;
 }
 
 export function saveWorkoutLog(log: WorkoutLog): void {
@@ -229,7 +268,12 @@ export function getKnownE1rms(): Record<string, number> {
 export function getActiveMesocycle(): Mesocycle {
   const saved = readJson<Mesocycle | null>(STORAGE_KEYS.mesocycle, null);
   // Generado solo porque faltaba: pierde contra el de la nube (no es una decisión del usuario).
-  return saved ?? regenerateMesocycle(getUserProfile(), { auto: true });
+  if (!saved) return regenerateMesocycle(getUserProfile(), { auto: true });
+  if (saved.loadFormat === LOAD_FORMAT) return saved;
+  const migrated = migrateMesocycleLoads(saved, getExerciseById);
+  writeJson(STORAGE_KEYS.mesocycle, migrated);
+  markDirty("mesocycle", "me", MIGRATION_STAMP);
+  return migrated;
 }
 
 export function saveMesocycle(mesocycle: Mesocycle, { auto = false } = {}): void {
@@ -383,11 +427,14 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
     // Salto según el ejercicio y la carga (micro-cargas) y, si es grande para el peso, más reps antes de subir.
     const workKg = Math.max(0, ...done.sets.map((st) => st.kg));
     const increment = incrementFor(exercise, workKg);
-    const result = applyDoubleProgression(
-      prescription,
-      done.sets,
-      increment,
-      extraTopRepsFor(increment, workKg),
+    const result = snapProgression(
+      applyDoubleProgression(
+        prescription,
+        done.sets,
+        increment,
+        extraTopRepsFor(increment, workKg),
+      ),
+      exercise,
     );
 
     // Estancamiento: si toca subir se le da la oportunidad; en descarga no se evalúa.
@@ -419,6 +466,7 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
         breaks.set(planned.exerciseId, broken.kind);
         progressions.push({
           exerciseName,
+          exerciseId: planned.exerciseId,
           decision: broken.kind === "descarga" ? "decrease-load" : "hold",
           nextKg: broken.nextKg,
           nextTargetReps: broken.nextTargetReps,
@@ -434,9 +482,11 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
       planned.exerciseId,
       prescription,
       result,
+      isDumbbell(exercise) ? (kg) => roundDumbbell(kg) : undefined,
     );
     progressions.push({
       exerciseName,
+      exerciseId: planned.exerciseId,
       decision: result.decision,
       nextKg: result.nextKg,
       nextTargetReps: result.nextTargetReps,
@@ -458,6 +508,7 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
     }),
     xpEarned,
     ...(deload ? { deload: true } : {}),
+    loadFormat: LOAD_FORMAT,
   };
   saveWorkoutLog(log);
 
