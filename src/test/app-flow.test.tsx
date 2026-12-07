@@ -109,6 +109,12 @@ function stubAuthServer(
   return calls;
 }
 
+/** Marca el RIR objetivo en la primera serie y la da por hecha. */
+function markFirstSetDone() {
+  fireEvent.click(screen.getAllByRole("button", { name: /\(objetivo\)/ })[0]!);
+  fireEvent.click(screen.getAllByRole("button", { name: "Hecho" })[0]!);
+}
+
 describe("Flujo de la app", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -151,7 +157,10 @@ describe("Flujo de la app", () => {
     expect(screen.getByText(/Ejercicio 1 de/)).toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Hecho" })[0]!);
+    // Sin RIR marcado no se puede dar la serie por hecha.
+    expect(screen.queryByRole("button", { name: "Hecho" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Marca el RIR" })[0]).toBeDisabled();
+    markFirstSetDone();
     fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
     expect(screen.getByText("MISIÓN COMPLETADA · +105 XP")).toBeInTheDocument();
     expect(screen.getByText("Próxima sesión")).toBeInTheDocument();
@@ -177,7 +186,7 @@ describe("Flujo de la app", () => {
     expect(screen.getByRole("heading", { name: "Press Inclinado con Barra" })).toBeInTheDocument();
     expect(screen.getAllByText("65")).toHaveLength(3); // 77,5 × 0,85 → 65
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Hecho" })[0]!);
+    markFirstSetDone();
     fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
     expect(getWorkoutLogs()[0]!.exercises[0]).toMatchObject({
       exerciseId: "ex-press-inclinado",
@@ -254,7 +263,7 @@ describe("Flujo de la app", () => {
     seedProfile();
     renderApp();
     fireEvent.click(screen.getByRole("button", { name: /Empezar entreno/ }));
-    fireEvent.click(screen.getAllByRole("button", { name: "Hecho" })[0]!);
+    markFirstSetDone();
     expect(screen.getByText(/Descanso|descanso/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Salir del entreno" }));
 

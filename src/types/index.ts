@@ -101,7 +101,8 @@ export interface ActiveSetRow {
   setNumber: number;
   kg: number;
   reps: number;
-  rir: number; // 0, 1, 2, 3, 4 (4 = 4+)
+  /** 0, 1, 2, 3, 4 (4 = 4+). null = aún sin marcar: hay que marcarlo para dar la serie por hecha. */
+  rir: number | null;
   completed: boolean;
   isPr: boolean;
   e1rm: number;

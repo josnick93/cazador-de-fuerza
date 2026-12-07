@@ -75,7 +75,8 @@ function buildInitialSets(planned: PlannedExercise): ActiveSetRow[] {
     setNumber: idx + 1,
     kg: planned.targetKg,
     reps,
-    rir: planned.targetRir,
+    // Sin marcar a propósito: si saliera el objetivo, se daría por bueno sin pensarlo y la progresión fallaría.
+    rir: null,
     completed: false,
     isPr: false,
     e1rm: calculateE1rm(planned.targetKg, reps, planned.targetRir),
@@ -214,7 +215,7 @@ export function EntrenoActivoPage() {
 
   const toggleSetDone = (setIdx: number) => {
     const row = currentSets[setIdx];
-    if (!row || !currentExercise) return;
+    if (!row || !currentExercise || row.rir === null) return;
     const nowCompleted = !row.completed;
     const e1rm = calculateE1rm(row.kg, row.reps, row.rir);
     const best = getBestE1rm(currentExercise.id);
@@ -248,7 +249,7 @@ export function EntrenoActivoPage() {
               ...row,
               kg: next.targetKg,
               isPr: false,
-              e1rm: calculateE1rm(next.targetKg, row.reps, row.rir),
+              e1rm: calculateE1rm(next.targetKg, row.reps, row.rir ?? next.targetRir),
             },
       ),
     }));
@@ -265,8 +266,8 @@ export function EntrenoActivoPage() {
       exerciseId: plannedList[idx]?.exerciseId ?? planned.exerciseId,
       plannedExerciseId: planned.exerciseId,
       sets: (setsByExercise[idx] ?? [])
-        .filter((row) => row.completed)
-        .map(({ kg, reps, rir }) => ({ kg, reps, rir })),
+        .filter((row) => row.completed && row.rir !== null)
+        .map(({ kg, reps, rir }) => ({ kg, reps, rir: rir ?? 0 })),
     }));
 
     setRestSeconds(0);
@@ -606,7 +607,9 @@ export function EntrenoActivoPage() {
                   </span>
                 ) : (
                   <span className="text-xs text-muted-foreground">
-                    e1RM est. {calculateE1rm(row.kg, row.reps, row.rir)} kg
+                    {row.rir === null
+                      ? "Marca el RIR"
+                      : `e1RM est. ${calculateE1rm(row.kg, row.reps, row.rir)} kg`}
                   </span>
                 )}
               </div>
@@ -726,24 +729,31 @@ export function EntrenoActivoPage() {
                     );
                   })}
                 </div>
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  {row.completed
-                    ? RIR_HINTS[row.rir]
-                    : `${RIR_HINTS[row.rir]} Marca lo que te quedó de verdad.`}
+                <p
+                  className={`mt-1.5 text-xs ${row.rir === null ? "font-semibold text-gold" : "text-muted-foreground"}`}
+                >
+                  {row.rir === null
+                    ? `¿Cuántas reps te quedaban? Objetivo: ${currentPlanned.targetRir}. Sé sincero: con esto ajusta el peso.`
+                    : row.completed
+                      ? RIR_HINTS[row.rir]
+                      : `${RIR_HINTS[row.rir]} Marca lo que te quedó de verdad.`}
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => toggleSetDone(idx)}
+                disabled={row.rir === null}
                 className={`mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl font-display text-base font-bold transition-all active:scale-[0.98] ${
                   row.completed
                     ? "border border-success/50 bg-success text-success-foreground"
-                    : "bg-primary text-primary-foreground"
+                    : row.rir === null
+                      ? "border border-border bg-surface text-muted-foreground"
+                      : "bg-primary text-primary-foreground"
                 }`}
               >
                 <Check className="h-5 w-5" />
-                {row.completed ? "Serie completada" : "Hecho"}
+                {row.completed ? "Serie completada" : row.rir === null ? "Marca el RIR" : "Hecho"}
               </button>
             </div>
           ))}
