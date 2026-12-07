@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Shuffle,
+  Timer,
   TrendingDown,
   TrendingUp,
   Trophy,
@@ -356,6 +357,20 @@ export function EntrenoActivoPage() {
                 ¡Subes a nivel {summary.newLevel}!
               </p>
               <p className="text-sm text-muted-foreground">{summary.newRank}</p>
+            </div>
+          )}
+
+          {summary.timeFit && (
+            <div role="status" className="rounded-2xl border border-primary/40 bg-primary/10 p-4">
+              <p className="flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wider text-primary">
+                <Timer className="h-4 w-4" />
+                Aprovechamos tu tiempo
+              </p>
+              <p className="mt-2 text-sm text-secondary-foreground">
+                A tu ritmo te sobraban minutos: las próximas sesiones suben a unos{" "}
+                {summary.timeFit.nextSessionMinutes} min de tus {summary.timeFit.sessionMinutes},
+                con más series en los básicos y algún accesorio.
+              </p>
             </div>
           )}
 

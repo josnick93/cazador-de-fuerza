@@ -69,6 +69,11 @@ Futuro: Cloudflare Workers + D1 + login con Google (lo mismo que MacroQuest, `..
 - [x] Al terminar sesión: aplicar progresión, guardar PRs, sumar XP.
 - [x] Biblioteca de ejercicios: técnica, consejos, errores y fotos animadas; alternativas de máquina/polea si está ocupada.
 
+- [x] Sesiones a tu tiempo (`engine/sessionFit.ts`): ritmo real = mediana de minutos por serie de los últimos 6
+      entrenos (sin descargas ni duraciones raras, mínimo 3). Si a las sesiones pendientes les sobra tiempo para
+      `sessionMinutes` − 5, se rellenan: compuestos hasta 4 series, un accesorio de un patrón que falte, accesorios
+      hasta 4. Nunca quita ni toca la descarga ni las cargas. Al cerrar sesión (tarjeta en el resumen) y al abrir la
+      app tras sincronizar (`fitPendingSessionsToTime`).
 - [x] Objetivo semanal en Hoy (`engine/weeklyGoal.ts`, `WeeklyGoalCard`): entrenos de la semana (lunes-domingo, hora
       local) frente a `daysPerWeek`, días marcados, si aún llegas y racha de semanas cumplidas. Los extra cuentan.
 

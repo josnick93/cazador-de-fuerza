@@ -189,6 +189,8 @@ export interface WorkoutSummary {
   newRank: string;
   progressions: ProgressionNote[];
   mesocycleCompleted: boolean;
+  /** Si te sobraba tiempo y se han rellenado las próximas sesiones (engine/sessionFit). */
+  timeFit?: { addedSets: number; nextSessionMinutes: number; sessionMinutes: number };
 }
 
 export type TemplateId = "full-body" | "torso-pierna" | "ppl" | "powerlifting";

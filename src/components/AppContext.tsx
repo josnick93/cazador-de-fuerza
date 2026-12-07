@@ -13,7 +13,12 @@ import {
   type AccountState,
   type LoginResult,
 } from "@/services/authService";
-import { getDefaultProfile, getUserProfile, saveUserProfile } from "@/services/strengthService";
+import {
+  fitPendingSessionsToTime,
+  getDefaultProfile,
+  getUserProfile,
+  saveUserProfile,
+} from "@/services/strengthService";
 import { fetchNutrition, getCachedNutrition } from "@/services/nutritionService";
 import { consumeInviteFromUrl, getPendingInvite } from "@/services/friendsService";
 import {
@@ -127,8 +132,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const nutritionChanged =
       after !== before &&
       (nutrition?.snapshot.connected === true || before.includes('"connected":true'));
-    if (result.changed || nutritionChanged) reloadLocalData();
+    // Con los datos ya al día: sesiones pendientes a tus minutos según tu ritmo real.
+    const refitted = result.state === "idle" && fitPendingSessionsToTime();
+    if (result.changed || nutritionChanged || refitted) reloadLocalData();
   }, [userId]);
+
+  // Sin cuenta (y sin haber sincronizado nunca, para no pisar la nube) el ajuste se hace al abrir.
+  useEffect(() => {
+    if (accountLoaded && !userId && getLastSyncAt() === null && fitPendingSessionsToTime()) {
+      reloadLocalData();
+    }
+  }, [accountLoaded, userId]);
 
   useEffect(() => {
     if (!userId) return;

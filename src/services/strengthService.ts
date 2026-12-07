@@ -30,6 +30,7 @@ import {
   stalledSessions,
 } from "@/engine/plateauBreak";
 import { weeklyGoal, weeklyGoalMessage, type WeeklyGoal } from "@/engine/weeklyGoal";
+import { fitMesocycleToTime, minutesPerSet } from "@/engine/sessionFit";
 import { addXp, sessionXp } from "@/engine/xp";
 import { findAlternatives, substitutePlannedExercise } from "@/engine/substitution";
 import { sessionWarmups, type WarmupSet } from "@/engine/warmup";
@@ -494,6 +495,39 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
       nextTargetReps: result.nextTargetReps,
     });
   });
+
+  // Sesiones a tu tiempo: con tu ritmo real (hoy incluido), si a las próximas les sobran minutos se rellenan.
+  let timeFit: WorkoutSummary["timeFit"];
+  const pace = minutesPerSet([
+    ...previousLogs,
+    {
+      completedAt: new Date().toISOString(),
+      durationSeconds: input.durationSeconds,
+      deload,
+      exercises: input.exercises,
+    },
+  ]);
+  if (pace) {
+    const fit = fitMesocycleToTime(
+      mesocycle,
+      input.workout.id,
+      input.profile.sessionMinutes,
+      pace,
+      {
+        catalog: EXERCISE_CATALOG,
+        input: getUserProfile(),
+        knownE1rm: getKnownE1rms(),
+      },
+    );
+    if (fit) {
+      mesocycle = fit.mesocycle;
+      timeFit = {
+        addedSets: fit.addedSets,
+        nextSessionMinutes: fit.nextSessionMinutes,
+        sessionMinutes: input.profile.sessionMinutes,
+      };
+    }
+  }
   saveMesocycle(mesocycle);
 
   const xpEarned = sessionXp(completedSets, prNames.length);
@@ -541,8 +575,34 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
       newRank: progress.hunterRank,
       progressions,
       mesocycleCompleted,
+      ...(timeFit ? { timeFit } : {}),
     },
   };
+}
+
+/**
+ * Ajusta las sesiones pendientes a tus minutos con tu ritmo real (al abrir la app, tras sincronizar). Idempotente.
+ * true si ha cambiado el plan.
+ */
+export function fitPendingSessionsToTime(): boolean {
+  const logs = getWorkoutLogs();
+  const pace = minutesPerSet(logs);
+  if (!pace) return false;
+  const mesocycle = getActiveMesocycle();
+  const done = completedSessionIds(mesocycle);
+  const lastDone = mesocycle.weeks
+    .flatMap((w) => w.sessions)
+    .filter((s) => done.has(s.id))
+    .at(-1);
+  const profile = getUserProfile();
+  const fit = fitMesocycleToTime(mesocycle, lastDone?.id ?? null, profile.sessionMinutes, pace, {
+    catalog: EXERCISE_CATALOG,
+    input: profile,
+    knownE1rm: getKnownE1rms(),
+  });
+  if (!fit) return false;
+  saveMesocycle(fit.mesocycle);
+  return true;
 }
 
 // ── Progreso ────────────────────────────────────────────────────────────────

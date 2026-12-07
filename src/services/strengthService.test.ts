@@ -157,6 +157,46 @@ describe("strengthService (persistencia local)", () => {
       after.slice(1).forEach((kg, i) => expect(kg).toBe(before[i + 1]! + 2.5));
     });
 
+    it("si a tu ritmo te sobra tiempo, rellena las próximas sesiones y lo avisa", () => {
+      seedProfile();
+      const set = { kg: 60, reps: 5, rir: 2, e1rm: 70, isPr: false };
+      seedLogs(
+        [1, 2, 3].map((i) => ({
+          id: `fast-${i}`,
+          sessionId: `old-${i}`,
+          mesocycleId: "old",
+          title: "",
+          completedAt: new Date(Date.now() - i * 86400000).toISOString(),
+          durationSeconds: 35 * 60,
+          xpEarned: 0,
+          loadFormat: 3,
+          exercises: [
+            {
+              exerciseId: "ex-remo-barra",
+              plannedExerciseId: "ex-remo-barra",
+              sets: Array.from({ length: 15 }, () => set),
+            },
+          ],
+        })),
+      );
+      const workout = getTodayWorkout();
+      const { summary } = completeWorkout({
+        workout,
+        durationSeconds: 35 * 60,
+        exercises: workout.exercises.map((pe) => ({
+          exerciseId: pe.exerciseId,
+          plannedExerciseId: pe.exerciseId,
+          sets: Array.from({ length: 3 }, () => ({ kg: pe.targetKg, reps: 5, rir: 2 })),
+        })),
+        profile: getUserProfile(),
+      });
+      expect(summary.timeFit?.sessionMinutes).toBe(60);
+      expect(summary.timeFit!.nextSessionMinutes).toBeLessThanOrEqual(55);
+      const next = getTodayWorkout();
+      const sets = next.exercises.reduce((a, e) => a + e.sets, 0);
+      expect(sets).toBeGreaterThan(15);
+    });
+
     it("no progresa un ejercicio sustituido", () => {
       seedProfile();
       const workout = getTodayWorkout();

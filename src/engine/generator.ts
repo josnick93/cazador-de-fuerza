@@ -358,6 +358,11 @@ function pickExercise(
   return options[variant % options.length];
 }
 
+/** Rango de reps de los accesorios según el objetivo. */
+export function accessoryRepRange(goal: Goal): string {
+  return REP_RANGES[goal].accessory;
+}
+
 /** Powerlifting: %1RM de semanas de entrenamiento de 72% a 87%; descarga al 65%. */
 function plScheme(weekIdx: number, totalWeeks: number) {
   const training = totalWeeks - 1;
