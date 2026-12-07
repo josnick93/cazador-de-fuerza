@@ -8,6 +8,7 @@ import {
   migrateLogLoads,
   migrateMesocycleLoads,
   roundDumbbell,
+  roundLoad,
 } from "./loads";
 import { applyDoubleProgression, incrementFor, snapProgression } from "./progression";
 
@@ -61,6 +62,52 @@ describe("mancuernas", () => {
       .filter((pe) => byId(pe.exerciseId)?.dumbbells);
     expect(loads.length).toBeGreaterThan(0);
     loads.forEach((pe) => expect(pe.targetKg % 2).toBe(0));
+  });
+});
+
+describe("barra y máquinas", () => {
+  it("de 2,5 en 2,5 y nunca por debajo de la barra", () => {
+    expect(roundLoad(ex("ex-curl-barra"), 22)).toBe(22.5);
+    expect(roundLoad(ex("ex-curl-barra"), 32, "down")).toBe(30);
+    expect(roundLoad(ex("ex-curl-barra"), 4)).toBe(10); // barra Z vacía
+    expect(roundLoad(ex("ex-banca-barra"), 12)).toBe(20); // barra olímpica vacía
+    expect(roundLoad(ex("ex-elevaciones-laterales"), 4.2)).toBe(5);
+    // Peso corporal + lastre: no se toca.
+    expect(roundLoad(ex("ex-dominadas"), 97.3)).toBe(97.3);
+  });
+
+  it("al subir desde un peso que no se puede cargar, va al siguiente que sí", () => {
+    const r = snapProgression(
+      applyDoubleProgression(
+        { kg: 22, repRange: "8-10", targetRir: 2 },
+        [{ kg: 22, reps: 12, rir: 2 }],
+        2.5,
+        2,
+      ),
+      ex("ex-curl-barra"),
+    );
+    expect(r.nextKg).toBe(25);
+  });
+
+  it("el generador solo propone cargas que se pueden poner", () => {
+    const m = generateMesocycle(
+      {
+        goal: "fuerza",
+        daysPerWeek: 3,
+        sessionMinutes: 60,
+        equipment: "gimnasio",
+        bodyweightKg: 78,
+        initial1RM: { banca: null, sentadilla: null, pesoMuerto: null },
+      },
+      EXERCISE_CATALOG,
+    );
+    m.weeks
+      .flatMap((w) => w.sessions)
+      .flatMap((s) => s.exercises)
+      .forEach((pe) => {
+        const e = ex(pe.exerciseId);
+        if (e.strength.base !== "pesoCorporal") expect(roundLoad(e, pe.targetKg)).toBe(pe.targetKg);
+      });
   });
 });
 
@@ -130,5 +177,28 @@ describe("migración de cargas antiguas", () => {
     const m = migrateMesocycleLoads(meso, byId);
     expect(m.weeks[0]!.sessions[0]!.exercises.map((e) => e.targetKg)).toEqual([22, 34, 77.5]);
     expect(migrateMesocycleLoads(m, byId)).toBe(m);
+  });
+
+  it("un plan ya por mancuerna (formato 2) no se vuelve a dividir; la barra pasa a cargas posibles", () => {
+    const v2 = {
+      id: "m",
+      loadFormat: 2,
+      weeks: [
+        {
+          sessions: [
+            {
+              exercises: [
+                { exerciseId: "ex-press-hombro-mancuernas", targetKg: 20 },
+                { exerciseId: "ex-curl-barra", targetKg: 32 },
+                { exerciseId: "ex-remo-barra", targetKg: 67.5 },
+              ],
+            },
+          ],
+        },
+      ],
+    } as unknown as Mesocycle;
+    const m = migrateMesocycleLoads(v2, byId);
+    expect(m.loadFormat).toBe(LOAD_FORMAT);
+    expect(m.weeks[0]!.sessions[0]!.exercises.map((e) => e.targetKg)).toEqual([20, 32.5, 67.5]);
   });
 });

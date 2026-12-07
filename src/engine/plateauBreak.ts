@@ -7,7 +7,7 @@
  * patrón de movimiento → descarga…
  */
 import { targetLoad, type GeneratorInput } from "./generator";
-import { loadStep } from "./loads";
+import { loadStep, roundLoad } from "./loads";
 import { detectPlateau } from "./plateau";
 import { parseRepRange, type Prescription } from "./progression";
 import { findAlternatives, substitutePlannedExercise } from "./substitution";
@@ -162,10 +162,10 @@ const kgText = (n: number) => `${n.toString().replace(".", ",")} kg`;
 function deload(p: PlateauBreakInput): PlateauBreakResult | null {
   // Con peso corporal la carga es el cuerpo + lastre: no se puede bajar como una barra.
   if (p.exercise.strength.base === "pesoCorporal" || p.workKg <= 0) return null;
-  const step = loadStep(p.exercise, p.workKg);
-  let nextKg = Math.round((p.workKg * (1 - BREAK_DELOAD_FRACTION)) / step) * step;
-  if (nextKg >= p.workKg) nextKg = p.workKg - step;
-  if (nextKg <= 0) return null;
+  let nextKg = roundLoad(p.exercise, p.workKg * (1 - BREAK_DELOAD_FRACTION));
+  if (nextKg >= p.workKg) nextKg = roundLoad(p.exercise, p.workKg - loadStep(p.exercise), "down");
+  // Ya en la carga mínima (barra vacía, mancuerna de 2 kg…): no hay descarga posible.
+  if (nextKg >= p.workKg || nextKg <= 0) return null;
   const nextTargetReps = parseRepRange(p.prescription.repRange).min;
   const note = `Rompe el estancamiento: −10 % y vuelve a subir desde aquí.`;
   let exactDone = false;
@@ -177,8 +177,7 @@ function deload(p: PlateauBreakInput): PlateauBreakResult | null {
       exactDone = true;
       return { ...pe, ...withNote, targetKg: nextKg, targetReps: nextTargetReps };
     }
-    const s = loadStep(p.exercise, pe.targetKg);
-    const kg = Math.max(s, Math.round((pe.targetKg * (1 - BREAK_DELOAD_FRACTION)) / s) * s);
+    const kg = roundLoad(p.exercise, pe.targetKg * (1 - BREAK_DELOAD_FRACTION));
     return { ...pe, ...withNote, targetKg: kg };
   });
   return {

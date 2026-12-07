@@ -1,4 +1,4 @@
-import { DUMBBELL_STEP_KG, isDumbbell, roundDumbbell } from "@/engine/loads";
+import { DUMBBELL_STEP_KG, isDumbbell, roundLoad } from "@/engine/loads";
 import type { Exercise, Mesocycle } from "@/types";
 
 export interface RepRange {
@@ -69,21 +69,21 @@ export function parseRepRange(range: string): RepRange {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Lleva la carga siguiente a una que exista: con mancuernas, a la par más cercana en la dirección de la decisión
- * (si apuntaste 17 kg y toca subir, 18; si toca bajar, 16). Con barra y máquinas no cambia.
+ * Lleva la carga siguiente a una que exista, en la dirección de la decisión: con mancuernas, si apuntaste 17 kg y
+ * toca subir, 18 (si toca bajar, 16); con barra, 22 + 2,5 → 25. Sin ejercicio conocido no cambia.
  */
 export function snapProgression(
   result: ProgressionResult,
   exercise: Exercise | undefined,
 ): ProgressionResult {
-  if (!isDumbbell(exercise)) return result;
+  if (!exercise) return result;
   const mode =
     result.decision === "increase-load"
       ? "up"
       : result.decision === "decrease-load"
         ? "down"
         : "nearest";
-  return { ...result, nextKg: roundDumbbell(result.nextKg, mode) };
+  return { ...result, nextKg: roundLoad(exercise, result.nextKg, mode) };
 }
 
 /**

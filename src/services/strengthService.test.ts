@@ -53,7 +53,7 @@ describe("strengthService (persistencia local)", () => {
     expect(getBestE1rm("ex-press-hombro-mancuernas")).toBe(24.7);
     // Guardado ya migrado: no se vuelve a dividir.
     expect(getWorkoutLogs()[0]!.exercises[0]!.sets[0]!.kg).toBe(20);
-    expect(window.localStorage.getItem(STORAGE_KEYS.workouts)).toContain('"loadFormat":2');
+    expect(window.localStorage.getItem(STORAGE_KEYS.workouts)).toContain('"loadFormat":3');
   });
 
   it("un perfil nuevo no ha hecho el onboarding", () => {

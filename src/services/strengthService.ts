@@ -15,10 +15,12 @@ import {
 import {
   LOAD_FORMAT,
   isDumbbell,
+  loadStep,
   loadUnit,
+  logIsCurrent,
   migrateLogLoads,
   migrateMesocycleLoads,
-  roundDumbbell,
+  roundLoad,
 } from "@/engine/loads";
 import {
   applyPlateauBreak,
@@ -89,7 +91,7 @@ export function formatLoad(kg: number, unit: WeightUnit, exercise: Exercise | un
 /** Unidad del selector de peso del ejercicio y su paso (mancuernas de 2 en 2). */
 export function getLoadInput(exerciseId: string, unit: WeightUnit) {
   const exercise = getExerciseById(exerciseId);
-  const stepKg = isDumbbell(exercise) ? 2 : 2.5;
+  const stepKg = loadStep(exercise);
   return {
     label: loadUnit(exercise, unit),
     stepKg,
@@ -224,7 +226,7 @@ export function substituteExercise(
 
 export function getWorkoutLogs(): WorkoutLog[] {
   const logs = readJson<WorkoutLog[]>(STORAGE_KEYS.workouts, []);
-  if (logs.every((l) => l.loadFormat === LOAD_FORMAT)) return logs;
+  if (logs.every(logIsCurrent)) return logs;
   // Registros antiguos (mancuernas como suma de las dos): se pasan al formato actual una sola vez.
   const migrated = logs.map((l) => migrateLogLoads(l, getExerciseById));
   writeJson(STORAGE_KEYS.workouts, migrated);
@@ -269,7 +271,7 @@ export function getActiveMesocycle(): Mesocycle {
   const saved = readJson<Mesocycle | null>(STORAGE_KEYS.mesocycle, null);
   // Generado solo porque faltaba: pierde contra el de la nube (no es una decisión del usuario).
   if (!saved) return regenerateMesocycle(getUserProfile(), { auto: true });
-  if (saved.loadFormat === LOAD_FORMAT) return saved;
+  if ((saved.loadFormat ?? 0) >= LOAD_FORMAT) return saved;
   const migrated = migrateMesocycleLoads(saved, getExerciseById);
   writeJson(STORAGE_KEYS.mesocycle, migrated);
   markDirty("mesocycle", "me", MIGRATION_STAMP);
@@ -482,7 +484,7 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
       planned.exerciseId,
       prescription,
       result,
-      isDumbbell(exercise) ? (kg) => roundDumbbell(kg) : undefined,
+      exercise ? (kg) => roundLoad(exercise, kg) : undefined,
     );
     progressions.push({
       exerciseName,

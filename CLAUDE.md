@@ -55,6 +55,8 @@ Futuro: Cloudflare Workers + D1 + login con Google (lo mismo que MacroQuest, `..
       Mancuernas (`Exercise.dumbbells`, `engine/loads.ts`): kg y e1RM por mancuerna, pasos de 2 kg (pares) en
       progresión, generador, sustitución, calentamiento y cambios anti-estancamiento. Datos antiguos (sin
       `loadFormat`) con dos mancuernas guardaban la suma: se dividen entre dos al leerlos y se vuelven a subir.
+      Barra, máquinas y poleas siempre de 2,5 en 2,5 y la barra como mínimo (`roundLoad`/`minLoad`); peso corporal
+      no se redondea. `loadFormat` 3 ajusta el plan guardado a cargas posibles (los registros no cambian).
 - [x] `src/engine/plateau.ts`: estancamiento si el mejor e1RM de las 3 últimas semanas no supera +1% el máximo previo. Tests.
       Romper estancamientos (`engine/plateauBreak.ts`, al cerrar sesión): por ejercicio, si las 3 últimas sesiones
       (sin descargas, desde el último cambio) no superan +1 % el mejor e1RM previo y no tocaba subir, se alterna

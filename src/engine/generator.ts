@@ -1,5 +1,5 @@
 import { weightForReps } from "@/engine/e1rm";
-import { LOAD_FORMAT, loadStep } from "@/engine/loads";
+import { LOAD_FORMAT, loadStep, minLoad } from "@/engine/loads";
 import { parseRepRange } from "@/engine/progression";
 import { uniqueId } from "@/lib/id";
 import type {
@@ -334,8 +334,8 @@ export function estimateE1rm(
 }
 
 /**
- * Carga para la rep mínima del rango con el RIR objetivo (pasos de 1 kg en ejercicios ligeros y mancuernas de
- * 2 en 2 si se indica el ejercicio).
+ * Carga para la rep mínima del rango con el RIR objetivo, redondeada hacia abajo a una que exista para el
+ * ejercicio (mancuernas de 2 en 2; barra y máquinas de 2,5 en 2,5, con la barra como mínimo).
  */
 export function targetLoad(
   e1rm: number,
@@ -344,8 +344,7 @@ export function targetLoad(
   exercise?: Exercise,
 ): number {
   const { min } = parseRepRange(repRange);
-  const step = loadStep(exercise, e1rm);
-  return Math.max(step, weightForReps(e1rm, min, rir, step));
+  return Math.max(minLoad(exercise), weightForReps(e1rm, min, rir, loadStep(exercise)));
 }
 
 function pickExercise(
