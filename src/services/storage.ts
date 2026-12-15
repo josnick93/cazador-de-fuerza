@@ -9,6 +9,8 @@ export const STORAGE_KEYS = {
   activeWorkout: "ironquest_active_workout_v1",
   /** Última revisión del coach IA (solo este dispositivo). */
   coachReview: "ironquest_coach_review_v1",
+  /** Copia para deshacer el último entreno terminado (solo este dispositivo). */
+  workoutUndo: "ironquest_workout_undo_v1",
 } as const;
 
 function storage(): Storage | null {

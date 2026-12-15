@@ -22,6 +22,8 @@ export interface WorkoutDraft {
   restEndsAt: number | null;
   /** Series de calentamiento marcadas por ejercicio (índices). */
   warmupDone?: Record<number, number[]>;
+  /** Entreno reabierto tras terminarlo sin querer: al cerrarlo de nuevo conserva su fecha original. */
+  completedAt?: string;
 }
 
 export function getWorkoutDraft(workoutId: string, now = Date.now()): WorkoutDraft | null {

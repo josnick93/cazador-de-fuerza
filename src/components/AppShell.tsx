@@ -38,8 +38,17 @@ function renderView(view: AppView) {
 }
 
 export function AppShell() {
-  const { profile, view, hydrated, dataVersion, account, accountLoaded, loginSkipped, sync } =
-    useApp();
+  const {
+    profile,
+    view,
+    hydrated,
+    dataVersion,
+    workoutRun,
+    account,
+    accountLoaded,
+    loginSkipped,
+    sync,
+  } = useApp();
   const activeView: AppView = profile.onboardingCompleted ? view : "onboarding";
   const isNew = !profile.onboardingCompleted;
   // Usuario nuevo con sesión: antes del onboarding se espera a la primera sincronización, por si ya tiene datos.
@@ -80,7 +89,8 @@ export function AppShell() {
   }
 
   // Al llegar datos de otro dispositivo se vuelven a montar las pantallas (salvo el entreno en curso).
-  const viewKey = activeView === "entreno" ? "entreno" : `${activeView}-${dataVersion}`;
+  const viewKey =
+    activeView === "entreno" ? `entreno-${workoutRun}` : `${activeView}-${dataVersion}`;
   return (
     <MobileLayout>
       <div key={viewKey}>{renderView(activeView)}</div>

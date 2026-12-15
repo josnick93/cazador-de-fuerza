@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProvider } from "@/components/AppContext";
 import { AppShell } from "@/components/AppShell";
 import { STORAGE_KEYS } from "@/services/storage";
-import { getWorkoutLogs } from "@/services/strengthService";
+import { getUserProfile, getWorkoutLogs } from "@/services/strengthService";
 import { TEST_PROFILE, seedLogs, seedMacroQuest, seedProfile, weeklyBenchLogs } from "./fixtures";
 
 function renderApp() {
@@ -110,6 +110,12 @@ function stubAuthServer(
 }
 
 /** Marca el RIR objetivo en la primera serie y la da por hecha. */
+/** «Terminar» pide confirmación. */
+function finishWorkout() {
+  fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sí, terminar" }));
+}
+
 function markFirstSetDone() {
   fireEvent.click(screen.getAllByRole("button", { name: /\(objetivo\)/ })[0]!);
   fireEvent.click(screen.getAllByRole("button", { name: "Hecho" })[0]!);
@@ -161,7 +167,7 @@ describe("Flujo de la app", () => {
     expect(screen.queryByRole("button", { name: "Hecho" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Marca el RIR" })[0]).toBeDisabled();
     markFirstSetDone();
-    fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+    finishWorkout();
     expect(screen.getByText("MISIÓN COMPLETADA · +105 XP")).toBeInTheDocument();
     expect(screen.getByText("Próxima sesión")).toBeInTheDocument();
     expect(getWorkoutLogs()).toHaveLength(1);
@@ -187,7 +193,7 @@ describe("Flujo de la app", () => {
     expect(screen.getAllByText("65")).toHaveLength(3); // 77,5 × 0,85 → 65
 
     markFirstSetDone();
-    fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+    finishWorkout();
     expect(getWorkoutLogs()[0]!.exercises[0]).toMatchObject({
       exerciseId: "ex-press-inclinado",
       plannedExerciseId: "ex-banca-barra",
@@ -272,16 +278,65 @@ describe("Flujo de la app", () => {
     expect(screen.getByRole("button", { name: /Serie completada/ })).toBeInTheDocument();
     expect(screen.getByText(/Descanso|descanso/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+    finishWorkout();
     fireEvent.click(screen.getByRole("button", { name: "Volver a Hoy" }));
     expect(screen.queryByRole("button", { name: /Continuar entreno/ })).not.toBeInTheDocument();
+  });
+
+  it("pide confirmación al terminar y se puede seguir entrenando", () => {
+    seedProfile();
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: /Empezar entreno/ }));
+    markFirstSetDone();
+    fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(/Llevas 1 serie y te quedan/);
+    fireEvent.click(screen.getByRole("button", { name: "Seguir entrenando" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(getWorkoutLogs()).toHaveLength(0);
+    expect(screen.getByRole("button", { name: /Serie completada/ })).toBeInTheDocument();
+  });
+
+  it("deshace un entreno terminado sin querer y sigue donde estaba", () => {
+    seedProfile();
+    renderApp();
+    const xpBefore = getUserProfile().xp;
+    fireEvent.click(screen.getByRole("button", { name: /Empezar entreno/ }));
+    markFirstSetDone();
+    finishWorkout();
+    expect(getWorkoutLogs()).toHaveLength(1);
+    expect(getUserProfile().xp).toBe(xpBefore + 105);
+
+    fireEvent.click(screen.getByRole("button", { name: /Deshacer: aún no había terminado/ }));
+    expect(getWorkoutLogs()).toHaveLength(0);
+    expect(getUserProfile().xp).toBe(xpBefore);
+    expect(screen.getByText(/Ejercicio 1 de/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Serie completada/ })).toBeInTheDocument();
+
+    finishWorkout();
+    expect(getWorkoutLogs()).toHaveLength(1);
+    expect(getUserProfile().xp).toBe(xpBefore + 105);
+  });
+
+  it("reabre desde Hoy el último entreno terminado", () => {
+    seedProfile();
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: /Empezar entreno/ }));
+    markFirstSetDone();
+    finishWorkout();
+    fireEvent.click(screen.getByRole("button", { name: "Volver a Hoy" }));
+    expect(screen.getByText(/sin querer\?/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Reabrir/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Sí, reabrir" }));
+    expect(getWorkoutLogs()).toHaveLength(0);
+    expect(screen.getByRole("button", { name: /Serie completada/ })).toBeInTheDocument();
   });
 
   it("no marca la sesión como hecha si se termina sin series", () => {
     seedProfile();
     renderApp();
     fireEvent.click(screen.getByRole("button", { name: /Empezar entreno/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+    finishWorkout();
     expect(getWorkoutLogs()).toHaveLength(0);
   });
 

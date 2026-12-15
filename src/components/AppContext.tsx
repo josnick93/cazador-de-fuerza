@@ -52,6 +52,7 @@ interface AppContextValue {
   /** Ejercicio con el que abrir el entreno (pulsado en Hoy); null = donde se dejó. */
   workoutStartIdx: number | null;
   startWorkout: (exerciseIdx?: number) => void;
+  workoutRun: number;
   coachPendingPrompt: string | null;
   openCoachWithPrompt: (prompt: string) => void;
   clearCoachPendingPrompt: () => void;
@@ -84,9 +85,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState<AppView>("hoy");
   const [coachPendingPrompt, setCoachPendingPrompt] = useState<string | null>(null);
   const [workoutStartIdx, setWorkoutStartIdx] = useState<number | null>(null);
+  // Cada vez que se abre el entreno se vuelve a montar (p. ej. al reabrir uno desde su resumen).
+  const [workoutRun, setWorkoutRun] = useState(0);
 
   const startWorkout = (exerciseIdx?: number) => {
     setWorkoutStartIdx(exerciseIdx ?? null);
+    setWorkoutRun((n) => n + 1);
     setView("entreno");
   };
   const [account, setAccount] = useState<AccountState>({ enabled: false, user: null });
@@ -220,6 +224,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setView,
         workoutStartIdx,
         startWorkout,
+        workoutRun,
         coachPendingPrompt,
         openCoachWithPrompt,
         clearCoachPendingPrompt,

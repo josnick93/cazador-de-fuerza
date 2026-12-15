@@ -1,11 +1,26 @@
-import { ChevronRight, Clock, Flame, Play, Swords } from "lucide-react";
+import { useState } from "react";
+import { ChevronRight, Clock, Flame, Play, Swords, Undo2 } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { WeeklyGoalCard } from "@/components/WeeklyGoalCard";
-import { formatLoad, getExerciseById, getTodayWorkout } from "@/services/strengthService";
+import {
+  formatLoad,
+  getExerciseById,
+  getTodayWorkout,
+  getUndoableWorkout,
+  undoLastWorkout,
+} from "@/services/strengthService";
 import { getWorkoutDraft } from "@/services/workoutDraftService";
 
 export function HoyPage() {
-  const { profile, startWorkout } = useApp();
+  const { profile, startWorkout, updateProfile } = useApp();
+  const undoable = getUndoableWorkout();
+  const [confirmUndo, setConfirmUndo] = useState(false);
+  const reopen = () => {
+    const restored = undoLastWorkout();
+    if (!restored) return;
+    updateProfile(restored);
+    startWorkout();
+  };
   const workout = getTodayWorkout();
   const draft = getWorkoutDraft(workout.id);
   const doneByExercise = (idx: number) =>
@@ -14,6 +29,49 @@ export function HoyPage() {
   return (
     <div className="space-y-5 px-4 py-4">
       <WeeklyGoalCard />
+
+      {undoable && (
+        <section className="rounded-2xl border border-border bg-surface px-4 py-3">
+          {confirmUndo ? (
+            <>
+              <p className="text-sm text-foreground">
+                ¿Reabrir «{undoable.title}»? Se quita del historial y del plan hasta que lo vuelvas
+                a terminar, con tus series tal cual.
+              </p>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmUndo(false)}
+                  className="min-h-[48px] flex-1 rounded-xl border border-border bg-background font-display text-sm font-bold text-foreground"
+                >
+                  No
+                </button>
+                <button
+                  type="button"
+                  onClick={reopen}
+                  className="min-h-[48px] flex-1 rounded-xl border border-primary/50 bg-primary/15 font-display text-sm font-bold text-primary"
+                >
+                  Sí, reabrir
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center gap-3">
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                ¿Terminaste «{undoable.title}» sin querer?
+              </p>
+              <button
+                type="button"
+                onClick={() => setConfirmUndo(true)}
+                className="flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-xl border border-border bg-background px-3 font-display text-sm font-bold text-foreground"
+              >
+                <Undo2 className="h-4 w-4" />
+                Reabrir
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="system-panel relative overflow-hidden rounded-2xl p-4">
         <div className="mb-2 flex items-center justify-between gap-2">

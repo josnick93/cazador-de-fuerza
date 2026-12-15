@@ -74,6 +74,10 @@ Futuro: Cloudflare Workers + D1 + login con Google (lo mismo que MacroQuest, `..
       `sessionMinutes` − 5, se rellenan: compuestos hasta 4 series, un accesorio de un patrón que falte, accesorios
       hasta 4. Nunca quita ni toca la descarga ni las cargas. Al cerrar sesión (tarjeta en el resumen) y al abrir la
       app tras sincronizar (`fitPendingSessionsToTime`).
+- [x] Terminar con confirmación y deshacer: «Terminar» pide confirmar (series hechas/pendientes). Al cerrar se guarda
+      en local (`STORAGE_KEYS.workoutUndo`) el plan previo, el XP y el entreno en pantalla; durante 48 h, si sigue siendo
+      el último registro y el mismo mesociclo, «Deshacer» (resumen) o «Reabrir» (Hoy) borra el registro (se sincroniza
+      como borrado), restaura plan y XP y devuelve el entreno a medias con su fecha original.
 - [x] Objetivo semanal en Hoy (`engine/weeklyGoal.ts`, `WeeklyGoalCard`): entrenos de la semana (lunes-domingo, hora
       local) frente a `daysPerWeek`, días marcados, si aún llegas y racha de semanas cumplidas. Los extra cuentan.
 

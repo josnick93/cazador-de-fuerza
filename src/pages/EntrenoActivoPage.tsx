@@ -16,6 +16,7 @@ import {
   TrendingDown,
   TrendingUp,
   Trophy,
+  Undo2,
   X,
 } from "lucide-react";
 import { useApp } from "@/components/AppContext";
@@ -37,7 +38,9 @@ import {
   getPlateLoad,
   getSessionWarmups,
   getTodayWorkout,
+  getUndoableWorkout,
   substituteExercise,
+  undoLastWorkout,
 } from "@/services/strengthService";
 import { parseRepRange } from "@/engine/progression";
 import { useWakeLock } from "@/hooks/useWakeLock";
@@ -46,6 +49,7 @@ import {
   clearWorkoutDraft,
   getWorkoutDraft,
   saveWorkoutDraft,
+  type WorkoutDraft,
 } from "@/services/workoutDraftService";
 import type {
   ActiveSetRow,
@@ -56,6 +60,7 @@ import type {
 } from "@/types";
 
 const RIR_OPTIONS = [0, 1, 2, 3, 4] as const;
+const seriesText = (n: number) => `${n} ${n === 1 ? "serie" : "series"}`;
 /** Tiempo que se cuenta tras la última serie al terminar. */
 const FINISH_GRACE_SEC = 180;
 
@@ -85,7 +90,7 @@ function buildInitialSets(planned: PlannedExercise): ActiveSetRow[] {
 }
 
 export function EntrenoActivoPage() {
-  const { profile, setView, updateProfile, workoutStartIdx } = useApp();
+  const { profile, setView, startWorkout, updateProfile, workoutStartIdx } = useApp();
   const [workout] = useState(() => getTodayWorkout());
   // Entreno a medias en este dispositivo: se retoma tal cual (series, ejercicio y temporizadores).
   const [draft] = useState(() => getWorkoutDraft(workout.id));
@@ -140,6 +145,7 @@ export function EntrenoActivoPage() {
   const [showRirHelp, setShowRirHelp] = useState(false);
   const [guideId, setGuideId] = useState<string | null>(null);
   const [summary, setSummary] = useState<WorkoutSummary | null>(null);
+  const [confirmFinish, setConfirmFinish] = useState(false);
 
   useEffect(() => {
     if (summary) return;
@@ -157,19 +163,24 @@ export function EntrenoActivoPage() {
     setRestEndsAt(null);
   }, [now, restEndsAt]);
 
+  const currentDraft = (): WorkoutDraft => ({
+    workoutId: workout.id,
+    plannedList,
+    currentIdx,
+    setsByExercise,
+    startedAt,
+    firstSetAt,
+    lastSetAt,
+    restEndsAt,
+    warmupDone,
+    ...(draft?.completedAt ? { completedAt: draft.completedAt } : {}),
+  });
+
   useEffect(() => {
     if (summary) return;
-    saveWorkoutDraft({
-      workoutId: workout.id,
-      plannedList,
-      currentIdx,
-      setsByExercise,
-      startedAt,
-      firstSetAt,
-      lastSetAt,
-      restEndsAt,
-      warmupDone,
-    });
+    saveWorkoutDraft(currentDraft());
+    // currentDraft solo lee estas dependencias.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     summary,
     workout.id,
@@ -259,6 +270,8 @@ export function EntrenoActivoPage() {
   };
 
   const finishWorkout = () => {
+    setConfirmFinish(false);
+    const draftAtFinish = currentDraft();
     // Si se pulsa «Terminar» mucho después de la última serie (se olvidó), ese hueco no cuenta.
     const activeSeconds =
       firstSetAt && lastSetAt ? Math.floor((lastSetAt - firstSetAt) / 1000) + FINISH_GRACE_SEC : 0;
@@ -292,13 +305,27 @@ export function EntrenoActivoPage() {
       return;
     }
 
-    const result = completeWorkout({ workout, durationSeconds, exercises, profile });
+    const result = completeWorkout({
+      workout,
+      durationSeconds,
+      exercises,
+      profile,
+      draft: { ...draftAtFinish, restEndsAt: null },
+    });
     updateProfile(result.profilePatch);
     setSummary(result.summary);
   };
 
+  const reopenWorkout = () => {
+    const restored = undoLastWorkout();
+    if (!restored) return;
+    updateProfile(restored);
+    startWorkout();
+  };
+
   if (summary) {
     const mins = Math.floor(summary.durationSeconds / 60);
+    const canUndo = summary.completedSets > 0 && getUndoableWorkout() !== null;
     return (
       <div className="flex min-h-dvh flex-col justify-between px-4 py-8">
         <div className="space-y-5">
@@ -451,6 +478,16 @@ export function EntrenoActivoPage() {
           >
             Volver a Hoy
           </button>
+          {canUndo && (
+            <button
+              type="button"
+              onClick={reopenWorkout}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl font-display text-sm font-bold text-muted-foreground"
+            >
+              <Undo2 className="h-4 w-4" />
+              Deshacer: aún no había terminado
+            </button>
+          )}
         </div>
       </div>
     );
@@ -481,6 +518,9 @@ export function EntrenoActivoPage() {
         : currentPlanned.targetKg;
   const elapsedMins = Math.floor(elapsedSeconds / 60);
   const elapsedSecs = elapsedSeconds % 60;
+  const allRows = Object.values(setsByExercise).flat();
+  const doneSets = allRows.filter((r) => r.completed).length;
+  const pendingSets = allRows.length - doneSets;
 
   return (
     <div className="flex min-h-dvh flex-col pb-28">
@@ -503,7 +543,7 @@ export function EntrenoActivoPage() {
         </div>
         <button
           type="button"
-          onClick={finishWorkout}
+          onClick={() => setConfirmFinish(true)}
           className="min-h-[48px] rounded-xl border border-primary/50 bg-primary/15 px-3.5 font-display text-sm font-bold text-primary"
         >
           Terminar
@@ -796,7 +836,7 @@ export function EntrenoActivoPage() {
           ) : (
             <button
               type="button"
-              onClick={finishWorkout}
+              onClick={() => setConfirmFinish(true)}
               className="flex min-h-[52px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary font-display text-sm font-bold text-primary-foreground system-glow"
             >
               Finalizar misión
@@ -810,6 +850,49 @@ export function EntrenoActivoPage() {
         onAdd30={() => setRestSeconds(restSeconds + 30)}
         onSkip={() => setRestSeconds(0)}
       />
+
+      {confirmFinish && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-background/80 backdrop-blur-sm"
+          onClick={() => setConfirmFinish(false)}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="finish-title"
+            aria-describedby="finish-desc"
+            onClick={(e) => e.stopPropagation()}
+            className="system-panel w-full max-w-[390px] space-y-4 rounded-t-2xl p-5"
+          >
+            <h2 id="finish-title" className="font-display text-xl font-bold text-foreground">
+              ¿Terminar el entreno?
+            </h2>
+            <p id="finish-desc" className="text-sm text-secondary-foreground">
+              {doneSets === 0
+                ? "No has marcado ninguna serie: no se guardará nada y la misión seguirá pendiente."
+                : pendingSets > 0
+                  ? `Llevas ${seriesText(doneSets)} y te quedan ${pendingSets} sin marcar. Se guarda lo hecho y se ajusta la próxima sesión.`
+                  : `Has hecho ${doneSets === 1 ? "la serie" : `las ${doneSets} series`}. Se guarda y se ajusta la próxima sesión.`}
+            </p>
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmFinish(false)}
+                className="flex min-h-[56px] w-full items-center justify-center rounded-xl bg-primary font-display text-lg font-bold text-primary-foreground system-glow"
+              >
+                Seguir entrenando
+              </button>
+              <button
+                type="button"
+                onClick={finishWorkout}
+                className="flex min-h-[52px] w-full items-center justify-center rounded-xl border border-border bg-surface font-display text-base font-bold text-foreground"
+              >
+                Sí, terminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showSwapModal && (
         <div

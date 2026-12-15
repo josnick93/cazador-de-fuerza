@@ -43,7 +43,11 @@ import {
   type Verdict,
 } from "@/engine/verdict";
 import { getCachedNutrition } from "@/services/nutritionService";
-import { clearWorkoutDraft } from "@/services/workoutDraftService";
+import {
+  clearWorkoutDraft,
+  saveWorkoutDraft,
+  type WorkoutDraft,
+} from "@/services/workoutDraftService";
 import { applyPlanChanges, type PlanAdjustResult } from "@/engine/planAdjust";
 import type { PlanProposal, PlanSessionSummary } from "@/lib/planApi";
 import { uniqueId } from "@/lib/id";
@@ -374,6 +378,8 @@ export interface CompleteWorkoutInput {
   /** Mismo orden que workout.exercises; exerciseId puede diferir si se sustituyó. */
   exercises: { exerciseId: string; plannedExerciseId: string; sets: PerformedSet[] }[];
   profile: UserProfile;
+  /** Estado del entreno en pantalla: se guarda para poder deshacer y seguir donde estaba. */
+  draft?: WorkoutDraft;
 }
 
 export interface CompleteWorkoutResult {
@@ -389,6 +395,7 @@ export interface CompleteWorkoutResult {
  */
 export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutResult {
   let mesocycle = getActiveMesocycle();
+  const mesocycleBefore = mesocycle;
   const progressions: ProgressionNote[] = [];
   const prNames: string[] = [];
   let totalVolumeKg = 0;
@@ -536,7 +543,7 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
     sessionId: input.workout.id,
     mesocycleId: mesocycle.id,
     title: input.workout.title,
-    completedAt: new Date().toISOString(),
+    completedAt: input.draft?.completedAt ?? new Date().toISOString(),
     durationSeconds: input.durationSeconds,
     exercises: exercises.map((ex) => {
       const kind = breaks.get(ex.exerciseId);
@@ -559,6 +566,20 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
   const mesocycleCompleted = getNextSession(mesocycle) === null;
   if (mesocycleCompleted) regenerateMesocycle({ ...input.profile, ...profilePatch });
 
+  if (input.draft) {
+    const { xp, level, nextLevelXp, hunterRank } = input.profile;
+    writeJson(STORAGE_KEYS.workoutUndo, {
+      logId: log.id,
+      title: log.title,
+      completedAt: log.completedAt,
+      finishedAt: new Date().toISOString(),
+      mesocycleAfterId: getActiveMesocycle().id,
+      mesocycle: mesocycleBefore,
+      profile: { xp, level, nextLevelXp, hunterRank },
+      draft: input.draft,
+    } satisfies WorkoutUndo);
+  }
+
   return {
     log,
     profilePatch,
@@ -578,6 +599,74 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
       ...(timeFit ? { timeFit } : {}),
     },
   };
+}
+
+// ── Deshacer el último entreno ──────────────────────────────────────────────
+
+/** Tiempo para reabrir un entreno terminado sin querer. */
+export const UNDO_WINDOW_MS = 48 * 3600 * 1000;
+
+interface WorkoutUndo {
+  logId: string;
+  title: string;
+  /** Fecha del registro: al volver a terminar se conserva (cuenta para el día en que se entrenó). */
+  completedAt: string;
+  finishedAt: string;
+  /** Mesociclo activo tras cerrar (si luego cambia, p. ej. rehaciendo el onboarding, ya no se deshace). */
+  mesocycleAfterId: string;
+  /** Mesociclo antes de cerrar: sin la progresión, los cambios anti-estancamiento ni el relleno de tiempo. */
+  mesocycle: Mesocycle;
+  profile: Pick<UserProfile, "xp" | "level" | "nextLevelXp" | "hunterRank">;
+  draft: WorkoutDraft;
+}
+
+function readUndo(now: number): WorkoutUndo | null {
+  const undo = readJson<WorkoutUndo | null>(STORAGE_KEYS.workoutUndo, null);
+  if (!undo || now - Date.parse(undo.finishedAt) > UNDO_WINDOW_MS) return null;
+  const logs = getWorkoutLogs();
+  const latest = logs.reduce<WorkoutLog | null>(
+    (a, l) => (!a || l.completedAt >= a.completedAt ? l : a),
+    null,
+  );
+  // Solo el último entreno y con el mismo plan: si hay otro después o el plan cambió, ya no.
+  if (latest?.id !== undo.logId || getActiveMesocycle().id !== undo.mesocycleAfterId) return null;
+  return undo;
+}
+
+/** Último entreno que aún se puede reabrir (este dispositivo, 48 h), o null. */
+export function getUndoableWorkout(now = Date.now()): { title: string; finishedAt: string } | null {
+  const undo = readUndo(now);
+  return undo ? { title: undo.title, finishedAt: undo.finishedAt } : null;
+}
+
+/**
+ * Deshace el último entreno: borra el registro, devuelve el plan a como estaba y deja el entreno a medias
+ * (series marcadas, ejercicio y cronómetro) para seguir. Devuelve el XP a restaurar en el perfil, o null.
+ */
+export function undoLastWorkout(
+  now = Date.now(),
+): Pick<UserProfile, "xp" | "level" | "nextLevelXp" | "hunterRank"> | null {
+  const undo = readUndo(now);
+  if (!undo) return null;
+  writeJson(
+    STORAGE_KEYS.workouts,
+    getWorkoutLogs().filter((l) => l.id !== undo.logId),
+  );
+  markDirty("workouts", undo.logId);
+  saveMesocycle(undo.mesocycle);
+  // El cronómetro sigue donde se quedó, no cuenta el tiempo desde que se terminó.
+  const { firstSetAt, lastSetAt } = undo.draft;
+  const shift = lastSetAt ? now - lastSetAt : 0;
+  saveWorkoutDraft({
+    ...undo.draft,
+    startedAt: now,
+    firstSetAt: firstSetAt ? firstSetAt + shift : null,
+    lastSetAt: lastSetAt ? now : null,
+    restEndsAt: null,
+    completedAt: undo.completedAt,
+  });
+  removeKey(STORAGE_KEYS.workoutUndo);
+  return undo.profile;
 }
 
 /**

@@ -10,12 +10,15 @@ import {
   getStagnationAlert,
   getTodayWorkout,
   getUserProfile,
+  getUndoableWorkout,
   getWorkoutLogs,
   regenerateMesocycle,
+  undoLastWorkout,
 } from "./strengthService";
+import { getWorkoutDraft, type WorkoutDraft } from "./workoutDraftService";
 import { STORAGE_KEYS } from "./storage";
 
-function finishToday(sets = [{ kg: 90, reps: 6, rir: 2 }]) {
+function finishToday(sets = [{ kg: 90, reps: 6, rir: 2 }], draft?: WorkoutDraft) {
   const workout = getTodayWorkout();
   const first = workout.exercises[0]!;
   return completeWorkout({
@@ -23,7 +26,22 @@ function finishToday(sets = [{ kg: 90, reps: 6, rir: 2 }]) {
     durationSeconds: 3000,
     exercises: [{ exerciseId: first.exerciseId, plannedExerciseId: first.exerciseId, sets }],
     profile: getUserProfile(),
+    ...(draft ? { draft } : {}),
   });
+}
+
+function draftFor(firstSetAt: number, lastSetAt: number): WorkoutDraft {
+  const workout = getTodayWorkout();
+  return {
+    workoutId: workout.id,
+    plannedList: workout.exercises,
+    currentIdx: 2,
+    setsByExercise: {},
+    startedAt: firstSetAt,
+    firstSetAt,
+    lastSetAt,
+    restEndsAt: null,
+  };
 }
 
 describe("strengthService (persistencia local)", () => {
@@ -116,6 +134,58 @@ describe("strengthService (persistencia local)", () => {
     seedLogs(weeklyBenchLogs([95, 97.5, 99.5, 101, 102.5, 102.5, 102, 102.5]));
     expect(getStagnationAlert("banca")).toMatchObject({ weeksStalled: 3 });
     expect(getStagnationAlert("sentadilla")).toBeNull();
+  });
+
+  describe("deshacer el último entreno", () => {
+    it("borra el registro, devuelve el plan y el XP y deja el entreno a medias", () => {
+      seedProfile();
+      const planBefore = JSON.stringify(getActiveMesocycle());
+      const profileBefore = getUserProfile();
+      const t0 = Date.now() - 3600_000;
+      const { log } = finishToday([{ kg: 100, reps: 8, rir: 3 }], draftFor(t0, t0 + 1800_000));
+      expect(JSON.stringify(getActiveMesocycle())).not.toBe(planBefore);
+      expect(getUndoableWorkout()).toMatchObject({ title: log.title });
+
+      const now = Date.now();
+      const restored = undoLastWorkout(now);
+      expect(restored).toEqual({
+        xp: profileBefore.xp,
+        level: profileBefore.level,
+        nextLevelXp: profileBefore.nextLevelXp,
+        hunterRank: profileBefore.hunterRank,
+      });
+      expect(getWorkoutLogs()).toHaveLength(0);
+      expect(JSON.stringify(getActiveMesocycle())).toBe(planBefore);
+      // El borrado se sube como registro eliminado.
+      const meta = JSON.parse(window.localStorage.getItem("ironquest_sync_v1")!);
+      expect(meta.dirty).toContain(`workouts/${log.id}`);
+
+      // Cronómetro donde se quedó (30 min), la fecha original se conserva al volver a terminar.
+      const draft = getWorkoutDraft(getTodayWorkout().id, now)!;
+      expect(draft).toMatchObject({ currentIdx: 2, lastSetAt: now, completedAt: log.completedAt });
+      expect(draft.lastSetAt! - draft.firstSetAt!).toBe(1800_000);
+      expect(getUndoableWorkout()).toBeNull();
+      expect(undoLastWorkout()).toBeNull();
+    });
+
+    it("solo el último entreno y durante 48 h", () => {
+      seedProfile();
+      const t0 = Date.now();
+      finishToday(undefined, draftFor(t0, t0));
+      expect(getUndoableWorkout(t0 + 47 * 3600_000)).not.toBeNull();
+      expect(getUndoableWorkout(t0 + 49 * 3600_000)).toBeNull();
+
+      finishToday(); // otro entreno después (sin copia para deshacer)
+      expect(getUndoableWorkout()).toBeNull();
+    });
+
+    it("no se deshace si el plan cambió después", () => {
+      seedProfile();
+      finishToday(undefined, draftFor(Date.now(), Date.now()));
+      regenerateMesocycle(getUserProfile());
+      expect(undoLastWorkout()).toBeNull();
+      expect(getWorkoutLogs()).toHaveLength(1);
+    });
   });
 
   describe("completeWorkout", () => {
