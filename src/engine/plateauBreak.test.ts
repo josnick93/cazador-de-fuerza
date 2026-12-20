@@ -116,6 +116,11 @@ describe("detección por ejercicio", () => {
         ],
       },
     ];
+    const withExtra = logs.map((l) => ({
+      ...l,
+      exercises: l.exercises.map((e) => ({ ...e, extra: true })),
+    }));
+    expect(exerciseExposures(withExtra, "ex-banca-barra")).toEqual([]);
     expect(exerciseExposures(logs, "ex-banca-barra")).toEqual([
       { e1rm: 101, deload: false },
       { e1rm: 90, deload: true, plateauBreak: "rango" },

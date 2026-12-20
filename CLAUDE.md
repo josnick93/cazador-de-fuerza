@@ -78,6 +78,10 @@ Futuro: Cloudflare Workers + D1 + login con Google (lo mismo que MacroQuest, `..
       en local (`STORAGE_KEYS.workoutUndo`) el plan previo, el XP y el entreno en pantalla; durante 48 h, si sigue siendo
       el último registro y el mismo mesociclo, «Deshacer» (resumen) o «Reabrir» (Hoy) borra el registro (se sincroniza
       como borrado), restaura plan y XP y devuelve el entreno a medias con su fecha original.
+- [x] Series y ejercicios extra en el entreno: «Añadir serie» (copia la última; se quita mientras no esté hecha) y
+      «Añadir otro ejercicio» (`AddExerciseSheet` + `planExtraExercise`: carga de su próxima aparición o estimada). Van
+      detrás de los del plan y se registran con `LoggedExercise.extra`: cuentan para marcas, volumen y XP, pero ni las
+      series de más ni los extra mueven la progresión o la detección de estancamientos.
 - [x] Objetivo semanal en Hoy (`engine/weeklyGoal.ts`, `WeeklyGoalCard`): entrenos de la semana (lunes-domingo, hora
       local) frente a `daysPerWeek`, días marcados, si aún llegas y racha de semanas cumplidas. Los extra cuentan.
 

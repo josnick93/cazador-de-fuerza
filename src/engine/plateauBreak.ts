@@ -32,12 +32,14 @@ export interface Exposure {
   plateauBreak?: PlateauBreakKind;
 }
 
-/** Una entrada por sesión en la que se hizo el ejercicio, en orden cronológico. */
+/** Una entrada por sesión en la que se hizo el ejercicio (sin los extra, hechos ya cansado), en orden cronológico. */
 export function exerciseExposures(logs: WorkoutLog[], exerciseId: string): Exposure[] {
   return [...logs]
     .sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime())
     .flatMap((log) => {
-      const entries = log.exercises.filter((e) => e.exerciseId === exerciseId && e.sets.length);
+      const entries = log.exercises.filter(
+        (e) => e.exerciseId === exerciseId && e.sets.length && !e.extra,
+      );
       if (entries.length === 0) return [];
       const e1rm = Math.max(0, ...entries.flatMap((e) => e.sets.map((s) => s.e1rm)));
       const plateauBreak = entries.find((e) => e.plateauBreak)?.plateauBreak;

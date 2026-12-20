@@ -23,6 +23,8 @@ export function HoyPage() {
   };
   const workout = getTodayWorkout();
   const draft = getWorkoutDraft(workout.id);
+  // Con el entreno a medias, la lista es la suya (cambios y ejercicios añadidos incluidos).
+  const plannedList = draft?.plannedList ?? workout.exercises;
   const doneByExercise = (idx: number) =>
     draft?.setsByExercise[idx]?.filter((row) => row.completed).length ?? 0;
 
@@ -58,7 +60,7 @@ export function HoyPage() {
           ) : (
             <div className="flex items-center gap-3">
               <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-                ¿Terminaste «{undoable.title}» sin querer?
+                ¿Te dejaste algo en «{undoable.title}»?
               </p>
               <button
                 type="button"
@@ -116,18 +118,18 @@ export function HoyPage() {
           </h2>
           <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
             <Flame className="h-3.5 w-3.5" />
-            {workout.exercises.length} ejercicios
+            {plannedList.length} ejercicios
           </span>
         </div>
 
         <div className="space-y-2.5">
-          {workout.exercises.map((planned, index) => {
+          {plannedList.map((planned, index) => {
             const exercise = getExerciseById(planned.exerciseId);
             if (!exercise) return null;
             return (
               <button
                 type="button"
-                key={planned.exerciseId}
+                key={`${index}-${planned.exerciseId}`}
                 onClick={() => startWorkout(index)}
                 className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3.5 text-left active:scale-[0.99]"
               >
@@ -154,7 +156,7 @@ export function HoyPage() {
                     }`}
                   >
                     {doneByExercise(index) > 0
-                      ? `${doneByExercise(index)}/${planned.sets} series hechas`
+                      ? `${doneByExercise(index)}/${draft?.setsByExercise[index]?.length ?? planned.sets} series hechas`
                       : (planned.note ?? planned.lastSessionText)}
                   </p>
                 </div>

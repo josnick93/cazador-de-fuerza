@@ -1,7 +1,13 @@
 import { EXERCISE_CATALOG, MAIN_LIFTS } from "@/data/exercises";
 import { EXERCISE_GUIDES, GUIDE_IMAGES_CREDIT } from "@/data/exerciseGuides";
 import { DEFAULT_PROFILE } from "@/data/defaultProfile";
-import { generateMesocycle } from "@/engine/generator";
+import {
+  accessoryRepRange,
+  estimateE1rm,
+  generateMesocycle,
+  isExerciseAvailable,
+  targetLoad,
+} from "@/engine/generator";
 import { allSets, bestE1rm, formatSet, relativeDayLabel, weeklyBestE1rm } from "@/engine/history";
 import { detectPlateau } from "@/engine/plateau";
 import {
@@ -192,9 +198,17 @@ export function searchExerciseLibrary(filters: LibraryFilters = {}): Exercise[] 
     if (filters.equipment && filters.equipment !== "todo" && ex.equipment !== filters.equipment) {
       return false;
     }
-    const haystack = normalizeText(`${ex.name} ${ex.muscle}`);
+    // «tríceps» también encuentra el press francés o los fondos, que no lo llevan en el nombre.
+    const arm = ex.pattern === "biceps" || ex.pattern === "triceps" ? ex.pattern : "";
+    const haystack = normalizeText(`${ex.name} ${ex.muscle} ${arm}`);
     return words.every((w) => haystack.includes(w));
   }).sort((a, b) => MUSCLE_ORDER.indexOf(a.muscle) - MUSCLE_ORDER.indexOf(b.muscle));
+}
+
+/** Como la biblioteca, pero solo lo que puedes hacer con tu equipamiento. */
+export function searchAvailableExercises(filters: LibraryFilters = {}): Exercise[] {
+  const { equipment } = getUserProfile();
+  return searchExerciseLibrary(filters).filter((ex) => isExerciseAvailable(ex, equipment));
 }
 
 /** Atribución de las fotos de la biblioteca. */
@@ -225,6 +239,45 @@ export function substituteExercise(
   const next = substitutePlannedExercise(planned, from, to, getUserProfile(), getKnownE1rms());
   const last = allSets(getWorkoutLogs(), [to.id]).at(-1);
   return last ? { ...next, lastSessionText: `Última vez: ${formatSet(last)}` } : next;
+}
+
+const EXTRA_SETS = 2;
+const EXTRA_RIR = 2;
+
+/**
+ * Ejercicio fuera del plan para hacerlo hoy: con la carga y reps de su próxima aparición en el plan o, si no está,
+ * estimadas con tus marcas.
+ */
+export function planExtraExercise(exerciseId: string): PlannedExercise | null {
+  const exercise = getExerciseById(exerciseId);
+  if (!exercise) return null;
+  const mesocycle = getActiveMesocycle();
+  const done = completedSessionIds(mesocycle);
+  const upcoming = mesocycle.weeks
+    .flatMap((w) => w.sessions)
+    .filter((s) => !done.has(s.id))
+    .flatMap((s) => s.exercises)
+    .find((pe) => pe.exerciseId === exerciseId);
+  const repRange =
+    upcoming?.repRange ?? (exercise.compound ? "6-8" : accessoryRepRange(mesocycle.goal));
+  const targetRir = upcoming?.targetRir ?? EXTRA_RIR;
+  const last = allSets(getWorkoutLogs(), [exerciseId]).at(-1);
+  return {
+    exerciseId,
+    sets: EXTRA_SETS,
+    repRange,
+    targetRir,
+    targetKg:
+      upcoming?.targetKg ??
+      targetLoad(
+        estimateE1rm(exercise, getUserProfile(), getKnownE1rms()),
+        repRange,
+        targetRir,
+        exercise,
+      ),
+    ...(upcoming?.targetReps ? { targetReps: upcoming.targetReps } : {}),
+    lastSessionText: last ? `Última vez: ${formatSet(last)}` : "Extra de hoy",
+  };
 }
 
 // ── Entrenos registrados ────────────────────────────────────────────────────
@@ -375,7 +428,10 @@ export function getTodayWorkout(): WorkoutPlan {
 export interface CompleteWorkoutInput {
   workout: WorkoutPlan;
   durationSeconds: number;
-  /** Mismo orden que workout.exercises; exerciseId puede diferir si se sustituyó. */
+  /**
+   * Mismo orden que workout.exercises; exerciseId puede diferir si se sustituyó. Los que van detrás son extra
+   * (añadidos por el usuario): se registran pero no mueven el plan.
+   */
   exercises: { exerciseId: string; plannedExerciseId: string; sets: PerformedSet[] }[];
   profile: UserProfile;
   /** Estado del entreno en pantalla: se guarda para poder deshacer y seguir donde estaba. */
@@ -402,6 +458,7 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
   let completedSets = 0;
 
   const exercises: LoggedExercise[] = input.exercises
+    .map((ex, idx) => ({ ...ex, extra: idx >= input.workout.exercises.length }))
     .filter((ex) => ex.sets.length > 0)
     .map((ex) => {
       let best = getBestE1rm(ex.exerciseId);
@@ -415,7 +472,12 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
       });
       const exercise = getExerciseById(ex.exerciseId);
       if (sets.some((s) => s.isPr) && exercise) prNames.push(exercise.name);
-      return { exerciseId: ex.exerciseId, plannedExerciseId: ex.plannedExerciseId, sets };
+      return {
+        exerciseId: ex.exerciseId,
+        plannedExerciseId: ex.plannedExerciseId,
+        sets,
+        ...(ex.extra ? { extra: true } : {}),
+      };
     });
 
   // Progresión: solo si se hizo el ejercicio del plan (un sustituto no aparece en sesiones futuras).
@@ -435,12 +497,14 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
       targetRir: planned.targetRir,
     };
     // Salto según el ejercicio y la carga (micro-cargas) y, si es grande para el peso, más reps antes de subir.
-    const workKg = Math.max(0, ...done.sets.map((st) => st.kg));
+    // Las series de más (por encima de las del plan) se hacen ya cansado: no frenan la progresión.
+    const plannedSets = done.sets.slice(0, planned.sets);
+    const workKg = Math.max(0, ...plannedSets.map((st) => st.kg));
     const increment = incrementFor(exercise, workKg);
     const result = snapProgression(
       applyDoubleProgression(
         prescription,
-        done.sets,
+        plannedSets,
         increment,
         extraTopRepsFor(increment, workKg),
       ),
@@ -546,7 +610,7 @@ export function completeWorkout(input: CompleteWorkoutInput): CompleteWorkoutRes
     completedAt: input.draft?.completedAt ?? new Date().toISOString(),
     durationSeconds: input.durationSeconds,
     exercises: exercises.map((ex) => {
-      const kind = breaks.get(ex.exerciseId);
+      const kind = ex.extra ? undefined : breaks.get(ex.exerciseId);
       return kind ? { ...ex, plateauBreak: kind } : ex;
     }),
     xpEarned,

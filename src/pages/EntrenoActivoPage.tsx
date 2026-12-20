@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Shuffle,
   Timer,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Trophy,
@@ -20,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/components/AppContext";
+import { AddExerciseSheet } from "@/components/AddExerciseSheet";
 import { ExerciseGuideSheet } from "@/components/ExerciseGuideSheet";
 import { ExerciseThumb } from "@/components/ExerciseThumb";
 import { PlateLoadBar } from "@/components/PlateLoadBar";
@@ -39,6 +41,7 @@ import {
   getSessionWarmups,
   getTodayWorkout,
   getUndoableWorkout,
+  planExtraExercise,
   substituteExercise,
   undoLastWorkout,
 } from "@/services/strengthService";
@@ -89,6 +92,19 @@ function buildInitialSets(planned: PlannedExercise): ActiveSetRow[] {
   }));
 }
 
+/** Serie de más, con el peso y reps de la última. */
+function nextSet(list: ActiveSetRow[], planned: PlannedExercise): ActiveSetRow {
+  const base = list.at(-1) ?? buildInitialSets({ ...planned, sets: 1 })[0]!;
+  return {
+    ...base,
+    id: `set-${list.length + 1}`,
+    setNumber: list.length + 1,
+    rir: null,
+    completed: false,
+    isPr: false,
+  };
+}
+
 export function EntrenoActivoPage() {
   const { profile, setView, startWorkout, updateProfile, workoutStartIdx } = useApp();
   const [workout] = useState(() => getTodayWorkout());
@@ -101,7 +117,7 @@ export function EntrenoActivoPage() {
   );
   const [currentIdx, setCurrentIdx] = useState(() => {
     const idx = workoutStartIdx ?? draft?.currentIdx ?? 0;
-    return idx >= 0 && idx < workout.exercises.length ? idx : 0;
+    return idx >= 0 && idx < plannedList.length ? idx : 0;
   });
   const [setsByExercise, setSetsByExercise] = useState<Record<number, ActiveSetRow[]>>(() => {
     if (draft) return draft.setsByExercise;
@@ -143,6 +159,7 @@ export function EntrenoActivoPage() {
   );
   const [showSwapModal, setShowSwapModal] = useState(false);
   const [showRirHelp, setShowRirHelp] = useState(false);
+  const [showAddExercise, setShowAddExercise] = useState(false);
   const [guideId, setGuideId] = useState<string | null>(null);
   const [summary, setSummary] = useState<WorkoutSummary | null>(null);
   const [confirmFinish, setConfirmFinish] = useState(false);
@@ -194,7 +211,9 @@ export function EntrenoActivoPage() {
     warmupDone,
   ]);
 
-  const originalPlanned = workout.exercises[currentIdx];
+  // Los ejercicios añadidos hoy van detrás de los del plan.
+  const isExtraExercise = currentIdx >= workout.exercises.length;
+  const originalPlanned = workout.exercises[currentIdx] ?? plannedList[currentIdx];
   const currentPlanned = plannedList[currentIdx];
   const currentExercise = currentPlanned ? getExerciseById(currentPlanned.exerciseId) : undefined;
   const loadInput = getLoadInput(currentPlanned?.exerciseId ?? "", profile.unit);
@@ -247,6 +266,58 @@ export function EntrenoActivoPage() {
     }
   };
 
+  const addSet = (exerciseIdx: number) => {
+    const planned = plannedList[exerciseIdx];
+    if (!planned) return;
+    setSetsByExercise((prev) => {
+      const list = prev[exerciseIdx] ?? [];
+      return { ...prev, [exerciseIdx]: [...list, nextSet(list, planned)] };
+    });
+  };
+
+  /** Quita una serie de más sin hacer y renumera las siguientes. */
+  const removeSet = (setIdx: number) => {
+    setSetsByExercise((prev) => ({
+      ...prev,
+      [currentIdx]: (prev[currentIdx] ?? [])
+        .filter((_, i) => i !== setIdx)
+        .map((row, i) => ({ ...row, id: `set-${i + 1}`, setNumber: i + 1 })),
+    }));
+  };
+
+  const addExercise = (exerciseId: string) => {
+    setShowAddExercise(false);
+    window.scrollTo({ top: 0 });
+    const existing = plannedList.findIndex((p) => p.exerciseId === exerciseId);
+    if (existing >= 0) {
+      addSet(existing);
+      setCurrentIdx(existing);
+      return;
+    }
+    const planned = planExtraExercise(exerciseId);
+    if (!planned) return;
+    const idx = plannedList.length;
+    setPlannedList((prev) => [...prev, planned]);
+    setSetsByExercise((prev) => ({ ...prev, [idx]: buildInitialSets(planned) }));
+    setCurrentIdx(idx);
+  };
+
+  /** Quita el ejercicio añadido actual (sin series hechas) y recoloca los que van detrás. */
+  const removeExtraExercise = () => {
+    if (!isExtraExercise) return;
+    const without = <T,>(map: Record<number, T>): Record<number, T> =>
+      Object.fromEntries(
+        Object.entries(map)
+          .map(([k, v]) => [Number(k), v] as const)
+          .filter(([k]) => k !== currentIdx)
+          .map(([k, v]) => [k > currentIdx ? k - 1 : k, v]),
+      );
+    setPlannedList((prev) => prev.filter((_, i) => i !== currentIdx));
+    setSetsByExercise(without);
+    setWarmupDone(without);
+    setCurrentIdx(currentIdx - 1);
+  };
+
   const handleSwapExercise = (newExerciseId: string) => {
     if (!originalPlanned) return;
     // Siempre desde el original: volver a él recupera exactamente su carga.
@@ -276,9 +347,9 @@ export function EntrenoActivoPage() {
     const activeSeconds =
       firstSetAt && lastSetAt ? Math.floor((lastSetAt - firstSetAt) / 1000) + FINISH_GRACE_SEC : 0;
     const durationSeconds = Math.max(Math.min(elapsedSeconds, activeSeconds), 60);
-    const exercises = workout.exercises.map((planned, idx) => ({
-      exerciseId: plannedList[idx]?.exerciseId ?? planned.exerciseId,
-      plannedExerciseId: planned.exerciseId,
+    const exercises = plannedList.map((planned, idx) => ({
+      exerciseId: planned.exerciseId,
+      plannedExerciseId: workout.exercises[idx]?.exerciseId ?? planned.exerciseId,
       sets: (setsByExercise[idx] ?? [])
         .filter((row) => row.completed && row.rir !== null)
         .map(({ kg, reps, rir }) => ({ kg, reps, rir: rir ?? 0 })),
@@ -521,6 +592,8 @@ export function EntrenoActivoPage() {
   const allRows = Object.values(setsByExercise).flat();
   const doneSets = allRows.filter((r) => r.completed).length;
   const pendingSets = allRows.length - doneSets;
+  // Las series del plan no se quitan; las de más, mientras no estén hechas.
+  const fixedSets = isExtraExercise ? 1 : currentPlanned.sets;
 
   return (
     <div className="flex min-h-dvh flex-col pb-28">
@@ -535,7 +608,7 @@ export function EntrenoActivoPage() {
         </button>
         <div className="text-center">
           <p className="font-display text-xs font-bold uppercase tracking-wider text-primary">
-            Ejercicio {currentIdx + 1} de {workout.exercises.length}
+            Ejercicio {currentIdx + 1} de {plannedList.length}
           </p>
           <p className="tabular-nums-display text-sm font-semibold text-muted-foreground">
             {elapsedMins}:{elapsedSecs.toString().padStart(2, "0")}
@@ -655,8 +728,20 @@ export function EntrenoActivoPage() {
               <div className="mb-3 flex items-center justify-between">
                 <span className="font-display text-sm font-bold text-foreground">
                   SERIE {row.setNumber}
+                  {!isExtraExercise && idx >= fixedSets && (
+                    <span className="ml-1.5 text-xs text-primary">EXTRA</span>
+                  )}
                 </span>
-                {row.isPr ? (
+                {idx >= fixedSets && !row.completed ? (
+                  <button
+                    type="button"
+                    onClick={() => removeSet(idx)}
+                    aria-label={`Quitar serie ${row.setNumber}`}
+                    className="-my-3 -mr-2 grid h-12 w-12 place-items-center text-muted-foreground"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                ) : row.isPr ? (
                   <span className="rounded-md border border-gold/50 bg-gold/20 px-2 py-0.5 font-display text-xs font-bold text-gold">
                     🏆 Nuevo PR · {row.e1rm} kg
                   </span>
@@ -812,6 +897,24 @@ export function EntrenoActivoPage() {
               </button>
             </div>
           ))}
+          <button
+            type="button"
+            onClick={() => addSet(currentIdx)}
+            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-primary/50 font-display text-base font-bold text-primary active:scale-[0.98]"
+          >
+            <Plus className="h-5 w-5" />
+            Añadir serie
+          </button>
+          {isExtraExercise && !currentSets.some((r) => r.completed) && (
+            <button
+              type="button"
+              onClick={removeExtraExercise}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-muted-foreground"
+            >
+              <Trash2 className="h-4 w-4" />
+              Quitar este ejercicio
+            </button>
+          )}
         </section>
 
         <div className="flex items-center gap-2.5 pt-2">
@@ -824,7 +927,7 @@ export function EntrenoActivoPage() {
             <ArrowLeft className="h-4 w-4" />
             Anterior
           </button>
-          {currentIdx < workout.exercises.length - 1 ? (
+          {currentIdx < plannedList.length - 1 ? (
             <button
               type="button"
               onClick={() => setCurrentIdx((i) => i + 1)}
@@ -843,6 +946,14 @@ export function EntrenoActivoPage() {
             </button>
           )}
         </div>
+        <button
+          type="button"
+          onClick={() => setShowAddExercise(true)}
+          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface font-display text-sm font-bold text-foreground"
+        >
+          <Plus className="h-4 w-4 text-primary" />
+          Añadir otro ejercicio
+        </button>
       </div>
 
       <RestTimerBar
@@ -968,6 +1079,14 @@ export function EntrenoActivoPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {showAddExercise && (
+        <AddExerciseSheet
+          inSession={plannedList.map((p) => p.exerciseId)}
+          onAdd={addExercise}
+          onClose={() => setShowAddExercise(false)}
+        />
       )}
 
       {showRirHelp && (

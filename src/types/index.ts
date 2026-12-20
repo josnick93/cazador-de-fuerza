@@ -239,6 +239,8 @@ export interface LoggedExercise {
   sets: LoggedSet[];
   /** Cambio aplicado tras esta sesión por estancamiento (marca el inicio de un nuevo bloque). */
   plateauBreak?: PlateauBreakKind;
+  /** Añadido por el usuario fuera del plan: cuenta para marcas y volumen, no para progresión ni estancamientos. */
+  extra?: boolean;
 }
 
 export interface WorkoutLog {

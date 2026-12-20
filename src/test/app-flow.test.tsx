@@ -324,12 +324,71 @@ describe("Flujo de la app", () => {
     markFirstSetDone();
     finishWorkout();
     fireEvent.click(screen.getByRole("button", { name: "Volver a Hoy" }));
-    expect(screen.getByText(/sin querer\?/)).toBeInTheDocument();
+    expect(screen.getByText(/¿Te dejaste algo en/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Reabrir/ }));
     fireEvent.click(screen.getByRole("button", { name: "Sí, reabrir" }));
     expect(getWorkoutLogs()).toHaveLength(0);
     expect(screen.getByRole("button", { name: /Serie completada/ })).toBeInTheDocument();
+  });
+
+  it("añade series de más con el peso de la última y deja quitarlas si no están hechas", () => {
+    seedProfile();
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: /Empezar entreno/ }));
+    expect(screen.getAllByText("77,5")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /Quitar serie/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Añadir serie" }));
+    fireEvent.click(screen.getByRole("button", { name: "Añadir serie" }));
+    expect(screen.getAllByText("77,5")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "Quitar serie 4" }));
+    expect(screen.getAllByText("77,5")).toHaveLength(4);
+    expect(screen.getByRole("button", { name: "Quitar serie 4" })).toBeInTheDocument();
+
+    for (let i = 0; i < 4; i++) {
+      fireEvent.click(screen.getAllByRole("button", { name: /\(objetivo\)/ })[i]!);
+      fireEvent.click(screen.getByRole("button", { name: "Hecho" }));
+    }
+    finishWorkout();
+    expect(getWorkoutLogs()[0]!.exercises[0]!.sets).toHaveLength(4);
+  });
+
+  it("añade un ejercicio fuera del plan, se conserva al salir y se registra como extra", () => {
+    seedProfile();
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: /Empezar entreno/ }));
+    const total = Number(screen.getByText(/Ejercicio 1 de/).textContent!.match(/de (\d+)/)![1]);
+    const add = (query: string, name: RegExp) => {
+      fireEvent.click(screen.getByRole("button", { name: "Añadir otro ejercicio" }));
+      const sheet = within(screen.getByRole("dialog", { name: "Añadir ejercicio" }));
+      fireEvent.change(sheet.getByPlaceholderText(/Buscar/), { target: { value: query } });
+      fireEvent.click(sheet.getByRole("button", { name }));
+    };
+    add("peso muerto", /^Peso Muerto(?! Rum)/);
+    expect(screen.getByText(`Ejercicio ${total + 1} de ${total + 1}`)).toBeInTheDocument();
+
+    // Se puede quitar mientras no tenga series hechas.
+    fireEvent.click(screen.getByRole("button", { name: "Quitar este ejercicio" }));
+    expect(screen.getByText(`Ejercicio ${total} de ${total}`)).toBeInTheDocument();
+
+    add("peso muerto", /^Peso Muerto(?! Rum)/);
+    markFirstSetDone();
+    expect(screen.queryByRole("button", { name: "Quitar este ejercicio" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Salir del entreno" }));
+    expect(screen.getByText("1/2 series hechas")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Continuar entreno/ }));
+    expect(screen.getByText(`Ejercicio ${total + 1} de ${total + 1}`)).toBeInTheDocument();
+
+    // Elegir uno que ya está en la sesión lleva a él y suma una serie.
+    add("press banca con barra", /^Press Banca con Barra/);
+    expect(screen.getByText(`Ejercicio 1 de ${total + 1}`)).toBeInTheDocument();
+    expect(screen.getAllByText("77,5")).toHaveLength(4);
+
+    finishWorkout();
+    const logged = getWorkoutLogs()[0]!.exercises;
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ exerciseId: "ex-peso-muerto", extra: true });
   });
 
   it("no marca la sesión como hecha si se termina sin series", () => {

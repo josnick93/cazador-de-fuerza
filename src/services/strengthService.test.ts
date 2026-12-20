@@ -12,7 +12,9 @@ import {
   getUserProfile,
   getUndoableWorkout,
   getWorkoutLogs,
+  planExtraExercise,
   regenerateMesocycle,
+  searchAvailableExercises,
   undoLastWorkout,
 } from "./strengthService";
 import { getWorkoutDraft, type WorkoutDraft } from "./workoutDraftService";
@@ -265,6 +267,61 @@ describe("strengthService (persistencia local)", () => {
       const next = getTodayWorkout();
       const sets = next.exercises.reduce((a, e) => a + e.sets, 0);
       expect(sets).toBeGreaterThan(15);
+    });
+
+    it("las series de más no frenan la progresión", () => {
+      seedProfile();
+      const bench = getTodayWorkout().exercises[0]!; // 3 × 5-7 @ RIR 3
+      const planned = Array.from({ length: 3 }, () => ({ kg: bench.targetKg, reps: 7, rir: 3 }));
+      const { summary, log } = finishToday([...planned, { kg: bench.targetKg, reps: 4, rir: 0 }]);
+      expect(summary.progressions[0]).toMatchObject({ decision: "increase-load", nextKg: 80 });
+      expect(log.exercises[0]!.sets).toHaveLength(4);
+    });
+
+    it("un ejercicio añadido se registra como extra y no cambia el plan", () => {
+      seedProfile();
+      const before = sessionsWith("ex-peso-muerto").map((e) => e.targetKg);
+      expect(before.length).toBeGreaterThan(0);
+      const extra = planExtraExercise("ex-peso-muerto")!;
+      expect(extra.targetKg).toBe(before[0]); // la carga de su próxima aparición
+      const workout = getTodayWorkout();
+      const { summary, log } = completeWorkout({
+        workout,
+        durationSeconds: 3000,
+        exercises: [...workout.exercises, extra].map((pe) => ({
+          exerciseId: pe.exerciseId,
+          plannedExerciseId: pe.exerciseId,
+          sets: pe === extra ? [{ kg: pe.targetKg, reps: 12, rir: 4 }] : [],
+        })),
+        profile: getUserProfile(),
+      });
+      expect(summary.progressions).toEqual([]);
+      expect(summary.completedSets).toBe(1);
+      expect(log.exercises).toEqual([
+        expect.objectContaining({ exerciseId: "ex-peso-muerto", extra: true }),
+      ]);
+      expect(sessionsWith("ex-peso-muerto").map((e) => e.targetKg)).toEqual(before);
+    });
+
+    it("buscar «tríceps» encuentra también los que no lo llevan en el nombre", () => {
+      seedProfile();
+      const names = searchAvailableExercises({ query: "tríceps" }).map((e) => e.name);
+      expect(names).toContain("Press Francés con Barra Z");
+      expect(names).toContain("Extensión de Tríceps en Polea");
+    });
+
+    it("estima la carga de un extra que no está en el plan", () => {
+      seedProfile();
+      const planned = new Set(
+        getActiveMesocycle().weeks.flatMap((w) =>
+          w.sessions.flatMap((x) => x.exercises.map((e) => e.exerciseId)),
+        ),
+      );
+      const other = searchAvailableExercises({ muscle: "Brazos" }).find((e) => !planned.has(e.id))!;
+      const extra = planExtraExercise(other.id)!;
+      expect(extra).toMatchObject({ sets: 2, targetRir: 2 });
+      expect(extra.targetKg).toBeGreaterThan(0);
+      expect(planExtraExercise("no-existe")).toBeNull();
     });
 
     it("no progresa un ejercicio sustituido", () => {
